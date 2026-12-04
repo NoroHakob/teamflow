@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Trunk VS Code extension output (not our code):
+    ".trunk/**",
   ]),
 ]);
 
