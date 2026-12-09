@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Hash, Sparkles } from "lucide-react";
 
+import { AnimatedGroup } from "@/components/landing/animated-group";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -33,41 +34,98 @@ const messages = [
   },
 ];
 
+// Deterministic star field: positions come from a low-discrepancy sequence
+// (golden-ratio / plastic-number steps), so server and client render the same
+// markup. No Math.random.
+const stars = Array.from({ length: 56 }, (_, i) => {
+  const n = i + 1;
+  const x = (n * 0.6180339887) % 1;
+  const y = (n * 0.7548776662) % 1;
+  return {
+    left: `${(x * 100).toFixed(2)}%`,
+    top: `${(y * 75).toFixed(2)}%`,
+    size: n % 7 === 0 ? 2 : n % 3 === 0 ? 1.5 : 1,
+    opacity: [0.35, 0.55, 0.8, 0.45][n % 4],
+  };
+});
+
+function NightSky() {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 -z-10 hidden mask-b-from-35% mask-b-to-90% dark:block"
+    >
+      {/* sky gradients: deep navy glow at the top fading into the page background */}
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage: [
+            "radial-gradient(ellipse 80% 55% at 50% -10%, oklch(0.42 0.12 262 / 0.55), transparent 70%)",
+            "radial-gradient(ellipse 45% 35% at 15% 10%, oklch(0.35 0.1 280 / 0.35), transparent 70%)",
+            "radial-gradient(ellipse 45% 35% at 85% 15%, oklch(0.35 0.09 240 / 0.3), transparent 70%)",
+            "linear-gradient(to bottom, oklch(0.2 0.05 262), var(--background))",
+          ].join(", "),
+        }}
+      />
+      {/* stars */}
+      {stars.map((star, i) => (
+        <span
+          key={i}
+          className="absolute rounded-full bg-foreground"
+          style={{
+            left: star.left,
+            top: star.top,
+            width: star.size,
+            height: star.size,
+            opacity: star.opacity,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function HeroSection() {
   return (
-    <section className="relative overflow-hidden">
-      <div className="mx-auto flex max-w-6xl flex-col items-center px-4 pt-16 pb-20 text-center sm:px-6 md:pt-24 md:pb-28">
-        <Link
-          href="#features"
-          className="group mb-8 inline-flex items-center gap-2 rounded-full border bg-muted/50 py-1 pr-2 pl-4 text-sm text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground"
+    <section className="relative isolate overflow-hidden">
+      <NightSky />
+      <div className="mx-auto max-w-6xl px-4 pt-16 pb-20 text-center sm:px-6 md:pt-24 md:pb-28">
+        <AnimatedGroup
+          className="flex flex-col items-center"
+          itemClassName="flex w-full flex-col items-center"
         >
-          <span>Introducing AI-powered workspaces</span>
-          <span className="flex size-6 items-center justify-center rounded-full bg-background">
-            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </Link>
+          <Link
+            href="#features"
+            className="group mb-8 inline-flex items-center gap-2 rounded-full border bg-muted/50 py-1 pr-2 pl-4 text-sm text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <span>Introducing AI-powered workspaces</span>
+            <span className="flex size-6 items-center justify-center rounded-full bg-background">
+              <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
 
-        <h1 className="max-w-4xl text-5xl font-semibold tracking-tight text-balance md:text-7xl">
-          Team communication, reimagined with AI
-        </h1>
+          <h1 className="max-w-4xl text-5xl font-semibold tracking-tight text-balance md:text-7xl">
+            Team communication, reimagined with AI
+          </h1>
 
-        <p className="mt-6 max-w-2xl text-lg text-balance text-muted-foreground">
-          TeamFlow brings your team&apos;s channels, threads and files into one
-          secure workspace — with AI that summarizes, drafts and keeps everyone
-          in sync.
-        </p>
+          <p className="mt-6 max-w-2xl text-lg text-balance text-muted-foreground">
+            TeamFlow brings your team&apos;s channels, threads and files into one
+            secure workspace — with AI that summarizes, drafts and keeps everyone
+            in sync.
+          </p>
 
-        <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row">
-          {/* TODO: point to real sign-up / demo routes */}
-          <Button asChild size="lg" className="px-5">
-            <Link href="#">Start Building</Link>
-          </Button>
-          <Button asChild variant="ghost" size="lg" className="px-5">
-            <Link href="#">Request a demo</Link>
-          </Button>
-        </div>
+          <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row">
+            {/* TODO: point to real sign-up / demo routes */}
+            <Button asChild size="lg" className="px-5">
+              <Link href="#">Start Building</Link>
+            </Button>
+            <Button asChild variant="ghost" size="lg" className="px-5">
+              <Link href="#">Request a demo</Link>
+            </Button>
+          </div>
 
-        <AppPreview />
+          <AppPreview />
+        </AnimatedGroup>
       </div>
     </section>
   );
