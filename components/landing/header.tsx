@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Menu, MessageSquare, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -53,13 +54,11 @@ export function Header() {
         >
           <Link
             href="/"
-            className="flex items-center gap-2 font-semibold tracking-tight"
+            aria-label="TeamFlow home"
+            className="flex items-center"
             onClick={() => setOpen(false)}
           >
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <MessageSquare className="size-4" />
-            </span>
-            <span className="text-lg">TeamFlow</span>
+            <Logo />
           </Link>
 
           <ul className="hidden items-center gap-8 text-sm md:flex">

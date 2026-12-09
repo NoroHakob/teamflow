@@ -1,0 +1,13 @@
+<svg viewBox="0 0 32 32" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- TeamFlow mark. Keep in sync with components/logo.tsx (LogoMark). -->
+  <defs>
+    <linearGradient id="tf-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#tf-bg)"/>
+  <path d="M15 6H23A4 4 0 0 1 27 10V14A4 4 0 0 1 24.5 17.7V21L21 18H15A4 4 0 0 1 11 14V10A4 4 0 0 1 15 6Z" fill="white" fill-opacity="0.55"/>
+  <path d="M9.5 11H18A4 4 0 0 1 22 15V19A4 4 0 0 1 18 23H12.5L8.5 26.5V22.7A4 4 0 0 1 5.5 19V15A4 4 0 0 1 9.5 11Z" fill="white" stroke="url(#tf-bg)" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>
+  <path d="M9 17.5C10.5 15.5 12 15.5 13.75 17S17 18.5 18.5 16.5" stroke="#1D4ED8" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
