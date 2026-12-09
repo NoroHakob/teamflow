@@ -1,29 +1,35 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  Atom,
-  Cloud,
-  Database,
   KeyRound,
   Network,
   Shield,
-  Triangle,
-  Wind,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
+import {
+  SiNeon,
+  SiNextdotjs,
+  SiPrisma,
+  SiReact,
+  SiTailwindcss,
+} from "react-icons/si";
+import type { IconType } from "react-icons";
 
 import { AnimatedGroup } from "@/components/landing/animated-group";
 
-// Generic lucide icons + text wordmarks only — no brand logo files.
-const stack: { name: string; icon: LucideIcon }[] = [
-  { name: "Next.js", icon: Triangle },
-  { name: "React", icon: Atom },
-  { name: "Tailwind CSS", icon: Wind },
-  { name: "Prisma", icon: Database },
-  { name: "Neon", icon: Cloud },
-  { name: "Kinde", icon: KeyRound },
-  { name: "Arcjet", icon: Shield },
-  { name: "oRPC", icon: Network },
+// Brand logos from Simple Icons (react-icons/si) where the installed version
+// has one; otherwise a generic lucide icon. All monochrome via currentColor.
+const stack: { name: string; icon: IconType | LucideIcon }[] = [
+  { name: "Next.js", icon: SiNextdotjs },
+  { name: "React", icon: SiReact },
+  { name: "Tailwind CSS", icon: SiTailwindcss },
+  { name: "Prisma", icon: SiPrisma },
+  { name: "Neon", icon: SiNeon },
+  { name: "Kinde", icon: KeyRound }, // no Simple Icons logo
+  { name: "Arcjet", icon: Shield }, // no Simple Icons logo
+  { name: "oRPC", icon: Network }, // no Simple Icons logo
+  { name: "OpenAI", icon: Sparkles }, // SiOpenai not in react-icons 5.7.0
 ];
 
 export function TechStack() {
@@ -35,13 +41,13 @@ export function TechStack() {
         </p>
 
         <div className="group relative">
-          <ul className="grid grid-cols-2 gap-x-12 gap-y-8 transition-all duration-500 group-hover:opacity-50 group-hover:blur-xs group-has-focus-visible:opacity-50 group-has-focus-visible:blur-xs sm:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-x-12 gap-y-8 transition-all duration-500 group-hover:opacity-50 group-hover:blur-xs group-has-focus-visible:opacity-50 group-has-focus-visible:blur-xs sm:grid-cols-3">
             {stack.map(({ name, icon: Icon }) => (
               <li
                 key={name}
                 className="flex items-center justify-center gap-2 font-semibold tracking-tight text-muted-foreground"
               >
-                <Icon className="size-4 shrink-0" aria-hidden />
+                <Icon className="size-5 shrink-0" aria-hidden />
                 <span>{name}</span>
               </li>
             ))}
