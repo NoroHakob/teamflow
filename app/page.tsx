@@ -1,10 +1,11 @@
-import { ModeToggle } from "@/components/ui/theme-toggle";
+import { Header } from "@/components/landing/header";
+import { HeroSection } from "@/components/landing/hero-section";
 
 export default function Home() {
   return (
-    <div className="flex items-center gap-4 p-4">
-      <h1>Hello World</h1>
-      <ModeToggle />
-    </div>
+    <main className="flex-1">
+      <Header />
+      <HeroSection />
+    </main>
   );
 }
