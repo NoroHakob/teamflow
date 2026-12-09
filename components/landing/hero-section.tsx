@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Hash, Sparkles } from "lucide-react";
 
 import { AnimatedGroup } from "@/components/landing/animated-group";
+import { TechStack } from "@/components/landing/tech-stack";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -126,6 +127,8 @@ export function HeroSection() {
 
           <AppPreview />
         </AnimatedGroup>
+
+        <TechStack />
       </div>
     </section>
   );
@@ -151,7 +154,7 @@ function AppPreview() {
           </span>
         </div>
 
-        <div className="flex min-h-[22rem]">
+        <div className="flex min-h-88">
           {/* sidebar */}
           <aside className="hidden w-52 shrink-0 flex-col gap-1 border-r bg-muted/30 p-3 sm:flex">
             <div className="mb-3 px-2 text-sm font-semibold">Acme Inc.</div>
