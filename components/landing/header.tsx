@@ -3,7 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
-import { LoginLink, RegisterLink } from "@kinde-oss/kinde-auth-nextjs/components";
+import {
+  LoginLink,
+  LogoutLink,
+  RegisterLink,
+} from "@kinde-oss/kinde-auth-nextjs/components";
 
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -29,14 +33,22 @@ type AuthActionsProps = {
   buttonClassName?: string;
 };
 
-// Logged in: a single "Go to workspace" link. Logged out: Login + Sign Up,
-// collapsing to a single "Get Started" (register) when the header is compact.
+// Logged in: "Go to workspace" + "Log out", collapsing to just "Go to workspace"
+// when the header is compact. Logged out: Login + Sign Up, collapsing to a single
+// "Get Started" (register) when compact.
 function AuthActions({ isAuthenticated, compact, buttonClassName }: AuthActionsProps) {
   if (isAuthenticated) {
     return (
-      <Button asChild size="sm" className={buttonClassName}>
-        <Link href="/workspace">Go to workspace</Link>
-      </Button>
+      <>
+        <Button asChild size="sm" className={buttonClassName}>
+          <Link href="/workspace">Go to workspace</Link>
+        </Button>
+        {!compact && (
+          <Button asChild variant="outline" size="sm" className={buttonClassName}>
+            <LogoutLink>Log out</LogoutLink>
+          </Button>
+        )}
+      </>
     );
   }
 
