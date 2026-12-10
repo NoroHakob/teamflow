@@ -77,14 +77,14 @@ export function Header({ isAuthenticated }: HeaderProps) {
         "sticky top-0 z-50 w-full transition-all duration-300",
         scrolled
           ? "border-b border-transparent px-3"
-          : "border-b bg-background/70 backdrop-blur-lg supports-backdrop-filter:bg-background/60"
+          : "border-b bg-background/70 backdrop-blur-lg supports-backdrop-filter:bg-background/60 dark:border-white/10 dark:bg-[oklch(0.2_0.05_262/0.6)] dark:supports-backdrop-filter:bg-[oklch(0.2_0.05_262/0.6)]"
       )}
     >
       <div
         className={cn(
           "mx-auto border border-transparent transition-all duration-300",
           scrolled
-            ? "mt-2 max-w-4xl rounded-2xl border-border bg-background/60 shadow-lg shadow-foreground/5 backdrop-blur-lg"
+            ? "mt-2 max-w-4xl rounded-2xl border-border bg-background/60 shadow-lg shadow-foreground/5 backdrop-blur-lg dark:bg-[oklch(0.2_0.05_262/0.6)]"
             : "max-w-6xl"
         )}
       >
