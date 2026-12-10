@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
+import { LoginLink, RegisterLink } from "@kinde-oss/kinde-auth-nextjs/components";
 
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,48 @@ const navLinks = [
 
 const SCROLL_THRESHOLD = 20;
 
-export function Header() {
+type HeaderProps = {
+  isAuthenticated: boolean;
+};
+
+type AuthActionsProps = {
+  isAuthenticated: boolean;
+  compact: boolean;
+  buttonClassName?: string;
+};
+
+// Logged in: a single "Go to workspace" link. Logged out: Login + Sign Up,
+// collapsing to a single "Get Started" (register) when the header is compact.
+function AuthActions({ isAuthenticated, compact, buttonClassName }: AuthActionsProps) {
+  if (isAuthenticated) {
+    return (
+      <Button asChild size="sm" className={buttonClassName}>
+        <Link href="/workspace">Go to workspace</Link>
+      </Button>
+    );
+  }
+
+  if (compact) {
+    return (
+      <Button asChild size="sm" className={buttonClassName}>
+        <RegisterLink>Get Started</RegisterLink>
+      </Button>
+    );
+  }
+
+  return (
+    <>
+      <Button asChild variant="outline" size="sm" className={buttonClassName}>
+        <LoginLink>Login</LoginLink>
+      </Button>
+      <Button asChild size="sm" className={buttonClassName}>
+        <RegisterLink>Sign Up</RegisterLink>
+      </Button>
+    </>
+  );
+}
+
+export function Header({ isAuthenticated }: HeaderProps) {
   const [open, setOpen] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
 
@@ -76,21 +118,9 @@ export function Header() {
 
           <div className="flex items-center gap-2">
             <ModeToggle />
-            {/* TODO: wire Login / Sign Up / Get Started to Kinde auth */}
-            {scrolled ? (
-              <Button asChild size="sm" className="hidden sm:inline-flex">
-                <Link href="#">Get Started</Link>
-              </Button>
-            ) : (
-              <div className="hidden items-center gap-2 sm:flex">
-                <Button asChild variant="outline" size="sm">
-                  <Link href="#">Login</Link>
-                </Button>
-                <Button asChild size="sm">
-                  <Link href="#">Sign Up</Link>
-                </Button>
-              </div>
-            )}
+            <div className="hidden items-center gap-2 sm:flex">
+              <AuthActions isAuthenticated={isAuthenticated} compact={scrolled} />
+            </div>
             <Button
               variant="ghost"
               size="icon"
@@ -121,22 +151,12 @@ export function Header() {
                 </Link>
               </li>
             ))}
-            {/* TODO: wire Login / Sign Up / Get Started to Kinde auth */}
             <li className="mt-2 flex gap-2 sm:hidden">
-              {scrolled ? (
-                <Button asChild size="sm" className="flex-1">
-                  <Link href="#">Get Started</Link>
-                </Button>
-              ) : (
-                <>
-                  <Button asChild variant="outline" size="sm" className="flex-1">
-                    <Link href="#">Login</Link>
-                  </Button>
-                  <Button asChild size="sm" className="flex-1">
-                    <Link href="#">Sign Up</Link>
-                  </Button>
-                </>
-              )}
+              <AuthActions
+                isAuthenticated={isAuthenticated}
+                compact={scrolled}
+                buttonClassName="flex-1"
+              />
             </li>
           </ul>
         </div>

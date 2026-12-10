@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Hash, Sparkles } from "lucide-react";
+import { RegisterLink } from "@kinde-oss/kinde-auth-nextjs/components";
 
 import { AnimatedGroup } from "@/components/landing/animated-group";
 import { TechStack } from "@/components/landing/tech-stack";
@@ -116,10 +117,10 @@ export function HeroSection() {
           </p>
 
           <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row">
-            {/* TODO: point to real sign-up / demo routes */}
             <Button asChild size="lg" className="px-5">
-              <Link href="#">Start Building</Link>
+              <RegisterLink>Start Building</RegisterLink>
             </Button>
+            {/* TODO: point to a real demo route */}
             <Button asChild variant="ghost" size="lg" className="px-5">
               <Link href="#">Request a demo</Link>
             </Button>
