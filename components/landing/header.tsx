@@ -34,7 +34,7 @@ type AuthActionsProps = {
 };
 
 // Logged in: "Go to workspace" + "Log out", collapsing to just "Go to workspace"
-// when the header is compact. Logged out: Login + Sign Up, collapsing to a single
+// when the header is compact. Logged out: Login + Sign Up, or a ghost Login +
 // "Get Started" (register) when compact.
 function AuthActions({ isAuthenticated, compact, buttonClassName }: AuthActionsProps) {
   if (isAuthenticated) {
@@ -54,9 +54,14 @@ function AuthActions({ isAuthenticated, compact, buttonClassName }: AuthActionsP
 
   if (compact) {
     return (
-      <Button asChild size="sm" className={buttonClassName}>
-        <RegisterLink>Get Started</RegisterLink>
-      </Button>
+      <>
+        <Button asChild variant="ghost" size="sm" className={buttonClassName}>
+          <LoginLink>Login</LoginLink>
+        </Button>
+        <Button asChild size="sm" className={buttonClassName}>
+          <RegisterLink>Get Started</RegisterLink>
+        </Button>
+      </>
     );
   }
 
