@@ -19,7 +19,8 @@ export default async function WorkspacePage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-4 px-4 py-24 text-center">
+    // The layout's <main> is the scroll container; this fills it and centers.
+    <section className="flex flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-4 text-center">
       <h1 className="text-3xl font-semibold tracking-tight">
         Welcome, {user.given_name ?? "there"}
       </h1>
@@ -27,6 +28,6 @@ export default async function WorkspacePage() {
       <Button asChild variant="outline">
         <LogoutLink>Log out</LogoutLink>
       </Button>
-    </main>
+    </section>
   );
 }
