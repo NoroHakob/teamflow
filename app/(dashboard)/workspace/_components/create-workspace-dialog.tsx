@@ -1,0 +1,108 @@
+"use client";
+
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Plus } from "lucide-react";
+import { toast } from "sonner";
+
+import {
+  createWorkspaceSchema,
+  type CreateWorkspaceInput,
+} from "@/lib/schemas/workspace";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+
+export function CreateWorkspaceDialog() {
+  const [open, setOpen] = useState(false);
+
+  const form = useForm<CreateWorkspaceInput>({
+    resolver: zodResolver(createWorkspaceSchema),
+    defaultValues: { name: "" },
+  });
+
+  async function onSubmit(values: CreateWorkspaceInput) {
+    // TODO: call oRPC workspace.create with `values`
+    void values;
+    toast("Workspace creation is coming soon");
+    setOpen(false);
+    form.reset();
+  }
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    // Start fresh next time instead of showing stale input/errors.
+    if (!next) form.reset();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              aria-label="Create workspace"
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-muted-foreground/40 text-muted-foreground transition-colors hover:border-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            >
+              <Plus className="size-5" />
+            </button>
+          </DialogTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="right">Create workspace</TooltipContent>
+      </Tooltip>
+
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-6">
+          <DialogHeader>
+            <DialogTitle>Create Workspace</DialogTitle>
+            <DialogDescription>
+              Create a new workspace to get started
+            </DialogDescription>
+          </DialogHeader>
+
+          <Controller
+            name="name"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="workspace-name">Name</FieldLabel>
+                <Input
+                  {...field}
+                  id="workspace-name"
+                  placeholder="My Workspace"
+                  autoComplete="off"
+                  aria-invalid={fieldState.invalid}
+                />
+                {fieldState.invalid && (
+                  <FieldError errors={[fieldState.error]} />
+                )}
+              </Field>
+            )}
+          />
+
+          <DialogFooter>
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              Create Workspace
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

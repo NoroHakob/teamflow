@@ -1,11 +1,11 @@
-import { Plus } from "lucide-react";
-
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+
+import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 
 type Workspace = { id: string; name: string };
 
@@ -15,6 +15,9 @@ const MOCK_WORKSPACES: Workspace[] = [
   { id: "ws_2", name: "Design Team" },
   { id: "ws_3", name: "Side Project" },
 ];
+
+// TODO: derive from the route / user's current workspace (mock: first item)
+const ACTIVE_WORKSPACE_ID = MOCK_WORKSPACES[0]?.id;
 
 // Fixed palette; white text stays readable on each in light and dark mode.
 const WORKSPACE_COLORS = [
@@ -43,37 +46,46 @@ export function WorkspaceRail() {
       aria-label="Workspaces"
       className="flex w-16 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-sidebar-border bg-sidebar py-3 text-sidebar-foreground"
     >
-      {MOCK_WORKSPACES.map((workspace) => (
-        <Tooltip key={workspace.id}>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-label={workspace.name}
-              className={cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
-                colorFor(workspace.name),
-              )}
-            >
-              {workspace.name.charAt(0).toUpperCase()}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="right">{workspace.name}</TooltipContent>
-        </Tooltip>
-      ))}
+      {MOCK_WORKSPACES.map((workspace) => {
+        const isActive = workspace.id === ACTIVE_WORKSPACE_ID;
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          {/* TODO: open the create-workspace flow */}
-          <button
-            type="button"
-            aria-label="Create workspace"
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-muted-foreground/40 text-muted-foreground transition-colors hover:border-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        return (
+          // Full-width row so the indicator can sit on the rail's left edge.
+          <div
+            key={workspace.id}
+            className="relative flex w-full justify-center"
           >
-            <Plus className="size-5" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="right">Create workspace</TooltipContent>
-      </Tooltip>
+            <span
+              aria-hidden
+              className={cn(
+                "absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-sidebar-foreground transition-all",
+                isActive ? "h-8" : "h-0",
+              )}
+            />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={workspace.name}
+                  aria-current={isActive ? "true" : undefined}
+                  className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+                    colorFor(workspace.name),
+                    isActive
+                      ? "ring-2 ring-sidebar-ring ring-offset-2 ring-offset-sidebar"
+                      : "opacity-60",
+                  )}
+                >
+                  {workspace.name.charAt(0).toUpperCase()}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">{workspace.name}</TooltipContent>
+            </Tooltip>
+          </div>
+        );
+      })}
+
+      <CreateWorkspaceDialog />
     </nav>
   );
 }
