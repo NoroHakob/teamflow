@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/tooltip";
 
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
+import { UserNav, type UserNavProps } from "./user-nav";
 
 type Workspace = { id: string; name: string };
 
@@ -40,7 +41,7 @@ function colorFor(name: string) {
   return WORKSPACE_COLORS[Math.abs(hash) % WORKSPACE_COLORS.length];
 }
 
-export function WorkspaceRail() {
+export function WorkspaceRail({ user }: { user: UserNavProps }) {
   return (
     <nav
       aria-label="Workspaces"
@@ -86,6 +87,10 @@ export function WorkspaceRail() {
       })}
 
       <CreateWorkspaceDialog />
+
+      <div className="mt-auto pt-2">
+        <UserNav {...user} />
+      </div>
     </nav>
   );
 }

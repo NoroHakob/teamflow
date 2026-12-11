@@ -9,15 +9,32 @@ import { WorkspaceRail } from "./_components/workspace-rail";
 export default async function WorkspaceLayout({
   children,
 }: LayoutProps<"/workspace">) {
-  const { isAuthenticated } = getKindeServerSession();
+  const { isAuthenticated, getUser } = getKindeServerSession();
 
   if (!(await isAuthenticated())) {
     redirect("/api/auth/login");
   }
 
+  const user = await getUser();
+  if (!user) {
+    redirect("/api/auth/login");
+  }
+
+  const email = user.email ?? "";
+  const fullName = [user.given_name, user.family_name]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
   return (
     <div className="flex h-svh w-full overflow-hidden">
-      <WorkspaceRail />
+      <WorkspaceRail
+        user={{
+          name: fullName || email || "User",
+          email,
+          picture: user.picture ?? null,
+        }}
+      />
       <main className="flex flex-1 overflow-hidden">{children}</main>
     </div>
   );
