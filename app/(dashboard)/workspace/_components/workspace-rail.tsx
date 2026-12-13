@@ -8,17 +8,7 @@ import {
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 import { UserNav, type UserNavProps } from "./user-nav";
 
-type Workspace = { id: string; name: string };
-
-// TODO: replace with real workspaces from oRPC
-const MOCK_WORKSPACES: Workspace[] = [
-  { id: "ws_1", name: "Acme Inc" },
-  { id: "ws_2", name: "Design Team" },
-  { id: "ws_3", name: "Side Project" },
-];
-
-// TODO: derive from the route / user's current workspace (mock: first item)
-const ACTIVE_WORKSPACE_ID = MOCK_WORKSPACES[0]?.id;
+import type { Workspace } from "@/app/router/workspace";
 
 // Fixed palette; white text stays readable on each in light and dark mode.
 const WORKSPACE_COLORS = [
@@ -41,14 +31,23 @@ function colorFor(name: string) {
   return WORKSPACE_COLORS[Math.abs(hash) % WORKSPACE_COLORS.length];
 }
 
-export function WorkspaceRail({ user }: { user: UserNavProps }) {
+export function WorkspaceRail({
+  workspaces,
+  user,
+}: {
+  workspaces: Workspace[];
+  user: UserNavProps;
+}) {
+  // TODO: derive from the route / user's current workspace (for now: first item)
+  const activeWorkspaceId = workspaces[0]?.id;
+
   return (
     <nav
       aria-label="Workspaces"
       className="flex w-16 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-sidebar-border bg-sidebar py-3 text-sidebar-foreground"
     >
-      {MOCK_WORKSPACES.map((workspace) => {
-        const isActive = workspace.id === ACTIVE_WORKSPACE_ID;
+      {workspaces.map((workspace) => {
+        const isActive = workspace.id === activeWorkspaceId;
 
         return (
           // Full-width row so the indicator can sit on the rail's left edge.

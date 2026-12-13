@@ -1,6 +1,10 @@
 import { redirect } from "next/navigation";
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 
+// Must come before lib/orpc so `client` is the in-process server client.
+import "@/lib/orpc.server";
+import { client } from "@/lib/orpc";
+
 import { WorkspaceRail } from "./_components/workspace-rail";
 
 // Dashboard shell: column 1 is the workspace rail, the rest is the route content.
@@ -26,9 +30,13 @@ export default async function WorkspaceLayout({
     .join(" ")
     .trim();
 
+  // Direct in-process call (no HTTP); fetched before render, so no loading state.
+  const workspaces = await client.workspace.list();
+
   return (
     <div className="flex h-svh w-full overflow-hidden">
       <WorkspaceRail
+        workspaces={workspaces}
         user={{
           name: fullName || email || "User",
           email,
