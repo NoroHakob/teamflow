@@ -31,12 +31,13 @@ export default async function WorkspaceLayout({
     .trim();
 
   // Direct in-process call (no HTTP); fetched before render, so no loading state.
-  const workspaces = await client.workspace.list();
+  const { workspaces, currentWorkspace } = await client.workspace.list();
 
   return (
     <div className="flex h-svh w-full overflow-hidden">
       <WorkspaceRail
         workspaces={workspaces}
+        currentWorkspace={currentWorkspace}
         user={{
           name: fullName || email || "User",
           email,

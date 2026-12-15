@@ -13,13 +13,24 @@ import { authed } from "./base";
 
 export type Workspace = { id: string; name: string };
 
+export type WorkspaceList = {
+  workspaces: Workspace[];
+  /** Org code of the session's current organization, else the first workspace. */
+  currentWorkspace: string | null;
+};
+
 // Workspaces = the user's Kinde organizations.
 // Names come from the ID token "organizations" claim. Until that claim is
 // enabled in Kinde, only org codes are available, so the code doubles as name.
-export const listWorkspaces = authed.handler(async (): Promise<Workspace[]> => {
-  const { getUserOrganizations } = getKindeServerSession();
-  const result = await getUserOrganizations();
-  if (!result) return [];
+export const listWorkspaces = authed.handler(async (): Promise<WorkspaceList> => {
+  const { getOrganization, getUserOrganizations } = getKindeServerSession();
+  const [current, result] = await Promise.all([
+    getOrganization(),
+    getUserOrganizations(),
+  ]);
+  if (!result) {
+    return { workspaces: [], currentWorkspace: current?.orgCode ?? null };
+  }
 
   const names = new Map<string, string>();
   for (const org of result.orgs) {
@@ -29,7 +40,16 @@ export const listWorkspaces = authed.handler(async (): Promise<Workspace[]> => {
   // orgCodes is the source of truth for membership; dedupe, keep token order.
   const codes = [...new Set(result.orgCodes.filter(Boolean))];
 
-  return codes.map((code) => ({ id: code, name: names.get(code) ?? code }));
+  const workspaces = codes.map((code) => ({
+    id: code,
+    name: names.get(code) ?? code,
+  }));
+
+  return {
+    workspaces,
+    // The org this session is signed in to; null when the token has no org.
+    currentWorkspace: current?.orgCode ?? workspaces[0]?.id ?? null,
+  };
 });
 
 // Maps a failed organization creation to a message that is safe to show users.

@@ -1,3 +1,5 @@
+import { LoginLink } from "@kinde-oss/kinde-auth-nextjs/components";
+
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -33,21 +35,28 @@ function colorFor(name: string) {
 
 export function WorkspaceRail({
   workspaces,
+  currentWorkspace,
   user,
 }: {
   workspaces: Workspace[];
+  currentWorkspace: string | null;
   user: UserNavProps;
 }) {
-  // TODO: derive from the route / user's current workspace (for now: first item)
-  const activeWorkspaceId = workspaces[0]?.id;
-
   return (
     <nav
       aria-label="Workspaces"
       className="flex w-16 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-sidebar-border bg-sidebar py-3 text-sidebar-foreground"
     >
       {workspaces.map((workspace) => {
-        const isActive = workspace.id === activeWorkspaceId;
+        const isActive = workspace.id === currentWorkspace;
+        const initial = workspace.name.charAt(0).toUpperCase();
+        const tileClassName = cn(
+          "flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+          colorFor(workspace.name),
+          isActive
+            ? "ring-2 ring-sidebar-ring ring-offset-2 ring-offset-sidebar"
+            : "opacity-60",
+        );
 
         return (
           // Full-width row so the indicator can sit on the rail's left edge.
@@ -64,20 +73,25 @@ export function WorkspaceRail({
             />
             <Tooltip>
               <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={workspace.name}
-                  aria-current={isActive ? "true" : undefined}
-                  className={cn(
-                    "flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
-                    colorFor(workspace.name),
-                    isActive
-                      ? "ring-2 ring-sidebar-ring ring-offset-2 ring-offset-sidebar"
-                      : "opacity-60",
-                  )}
-                >
-                  {workspace.name.charAt(0).toUpperCase()}
-                </button>
+                {isActive ? (
+                  <button
+                    type="button"
+                    aria-label={workspace.name}
+                    aria-current="true"
+                    className={tileClassName}
+                  >
+                    {initial}
+                  </button>
+                ) : (
+                  // Signs in to this org through Kinde, which switches the session.
+                  <LoginLink
+                    orgCode={workspace.id}
+                    aria-label={workspace.name}
+                    className={tileClassName}
+                  >
+                    {initial}
+                  </LoginLink>
+                )}
               </TooltipTrigger>
               <TooltipContent side="right">{workspace.name}</TooltipContent>
             </Tooltip>

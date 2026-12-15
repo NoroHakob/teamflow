@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
@@ -34,7 +33,6 @@ import {
 
 export function CreateWorkspaceDialog() {
   const [open, setOpen] = useState(false);
-  const router = useRouter();
 
   const form = useForm<CreateWorkspaceInput>({
     resolver: zodResolver(createWorkspaceSchema),
@@ -43,12 +41,16 @@ export function CreateWorkspaceDialog() {
 
   const createWorkspace = useMutation(
     orpc.workspace.create.mutationOptions({
-      onSuccess: ({ name }) => {
+      onSuccess: ({ id, name }) => {
         toast.success(`Workspace "${name}" created`);
         setOpen(false);
         form.reset();
-        // Re-runs the server layout, which re-fetches workspace.list for the rail.
-        router.refresh();
+        // Switch into the new workspace: same URL as <LoginLink orgCode>. Needs a
+        // full page load, not router.push(): this is a route handler that
+        // redirects to Kinde's domain, not a Next.js page.
+        const params = new URLSearchParams({ org_code: id });
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign(`/api/auth/login?${params}`);
       },
       onError: (error) => {
         // ORPCError messages are written for users; anything else (network,
@@ -69,7 +71,6 @@ export function CreateWorkspaceDialog() {
   function handleOpenChange(next: boolean) {
     // Stay open until the request settles, so an error keeps the typed name.
     if (createWorkspace.isPending) return;
-    setOpen(next);
     setOpen(next);
     // Start fresh next time instead of showing stale input/errors.
     if (!next) form.reset();
