@@ -23,7 +23,7 @@ export type UserNavProps = {
 };
 
 // "Jane Doe" → "JD", "jane@acme.com" → "J"
-function initialsFor(name: string) {
+export function initialsFor(name: string) {
   const words = name.includes("@") ? [name] : name.trim().split(/\s+/);
   return words
     .slice(0, 2)

@@ -5,9 +5,10 @@ import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 import "@/lib/orpc.server";
 import { client } from "@/lib/orpc";
 
+import { ChannelSidebar } from "./_components/channel-sidebar";
 import { WorkspaceRail } from "./_components/workspace-rail";
 
-// Dashboard shell: column 1 is the workspace rail, the rest is the route content.
+// Dashboard shell: workspace rail, channel sidebar, then the route content.
 // proxy.ts already guards /workspace; this is an extra server-side check so the
 // shell never renders without a session.
 export default async function WorkspaceLayout({
@@ -29,21 +30,25 @@ export default async function WorkspaceLayout({
     .filter(Boolean)
     .join(" ")
     .trim();
+  const navUser = {
+    name: fullName || email || "User",
+    email,
+    picture: user.picture ?? null,
+  };
 
   // Direct in-process call (no HTTP); fetched before render, so no loading state.
   const { workspaces, currentWorkspace } = await client.workspace.list();
+  const workspaceName =
+    workspaces.find(({ id }) => id === currentWorkspace)?.name ?? "Workspace";
 
   return (
     <div className="flex h-svh w-full overflow-hidden">
       <WorkspaceRail
         workspaces={workspaces}
         currentWorkspace={currentWorkspace}
-        user={{
-          name: fullName || email || "User",
-          email,
-          picture: user.picture ?? null,
-        }}
+        user={navUser}
       />
+      <ChannelSidebar workspaceName={workspaceName} user={navUser} />
       <main className="flex flex-1 overflow-hidden">{children}</main>
     </div>
   );
