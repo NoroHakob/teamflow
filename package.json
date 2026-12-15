@@ -12,6 +12,7 @@
   "dependencies": {
     "@hookform/resolvers": "^7.0.13",
     "@kinde-oss/kinde-auth-nextjs": "^2.13.3",
+    "@kinde/management-api-js": "^0.20.0",
     "@orpc/client": "^1.17.3",
     "@orpc/server": "^1.17.3",
     "@orpc/tanstack-query": "^1.17.3",

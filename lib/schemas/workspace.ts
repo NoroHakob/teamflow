@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Shared between the client form and (later) the oRPC workspace.create procedure.
+// Shared between the client form and the oRPC workspace.create procedure.
 export const createWorkspaceSchema = z.object({
   name: z
     .string()

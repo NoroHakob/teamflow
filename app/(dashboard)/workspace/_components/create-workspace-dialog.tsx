@@ -1,11 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { ORPCError } from "@orpc/client";
+import { useMutation } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { orpc } from "@/lib/orpc";
 import {
   createWorkspaceSchema,
   type CreateWorkspaceInput,
@@ -30,21 +34,42 @@ import {
 
 export function CreateWorkspaceDialog() {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
 
   const form = useForm<CreateWorkspaceInput>({
     resolver: zodResolver(createWorkspaceSchema),
     defaultValues: { name: "" },
   });
 
-  async function onSubmit(values: CreateWorkspaceInput) {
-    // TODO: call oRPC workspace.create with `values`
-    void values;
-    toast("Workspace creation is coming soon");
-    setOpen(false);
-    form.reset();
+  const createWorkspace = useMutation(
+    orpc.workspace.create.mutationOptions({
+      onSuccess: ({ name }) => {
+        toast.success(`Workspace "${name}" created`);
+        setOpen(false);
+        form.reset();
+        // Re-runs the server layout, which re-fetches workspace.list for the rail.
+        router.refresh();
+      },
+      onError: (error) => {
+        // ORPCError messages are written for users; anything else (network,
+        // unexpected response) gets a generic message.
+        toast.error(
+          error instanceof ORPCError
+            ? error.message
+            : "Something went wrong. Please try again.",
+        );
+      },
+    }),
+  );
+
+  function onSubmit(values: CreateWorkspaceInput) {
+    createWorkspace.mutate(values);
   }
 
   function handleOpenChange(next: boolean) {
+    // Stay open until the request settles, so an error keeps the typed name.
+    if (createWorkspace.isPending) return;
+    setOpen(next);
     setOpen(next);
     // Start fresh next time instead of showing stale input/errors.
     if (!next) form.reset();
@@ -97,7 +122,10 @@ export function CreateWorkspaceDialog() {
           />
 
           <DialogFooter>
-            <Button type="submit" disabled={form.formState.isSubmitting}>
+            <Button type="submit" disabled={createWorkspace.isPending}>
+              {createWorkspace.isPending && (
+                <Loader2 aria-hidden className="animate-spin" />
+              )}
               Create Workspace
             </Button>
           </DialogFooter>
