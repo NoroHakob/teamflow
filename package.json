@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@arcjet/next": "^1.17.0",
     "@hookform/resolvers": "^7.0.13",
     "@kinde-oss/kinde-auth-nextjs": "^2.13.3",
     "@kinde/management-api-js": "^0.20.0",
