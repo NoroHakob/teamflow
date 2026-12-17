@@ -1,0 +1,25 @@
+// Prisma schema. Connection URLs live in prisma7.config.ts (CLI / migrations)
+// and lib/db.ts (runtime, via the Neon driver adapter), not here.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Channel {
+  id          String   @id @default(cuid())
+  name        String
+  /// Kinde organization code of the workspace this channel belongs to.
+  workspaceId String
+  /// Kinde user id of the member who created the channel.
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}

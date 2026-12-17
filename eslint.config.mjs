@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Trunk VS Code extension output (not our code):
     ".trunk/**",
+    // Prisma generated client:
+    "generated/**",
   ]),
 ]);
 
