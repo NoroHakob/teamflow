@@ -1,8 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Hash } from "lucide-react";
 
+import type { ChannelList } from "@/app/router/channel";
+import { orpc } from "@/lib/orpc";
+import { channelPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -13,13 +19,6 @@ import {
 
 import { CreateChannelDialog } from "./create-channel-dialog";
 import { initialsFor, type UserNavProps } from "./user-nav";
-
-// TODO: replace with the workspace's real channels after Prisma.
-const MOCK_CHANNELS = [
-  { id: "general", name: "general" },
-  { id: "random", name: "random" },
-  { id: "dev", name: "dev" },
-];
 
 function SidebarSection({
   label,
@@ -51,12 +50,35 @@ function SidebarSection({
 }
 
 export function ChannelSidebar({
+  workspaceId,
   workspaceName,
+  initialChannels,
   user,
 }: {
+  workspaceId: string;
   workspaceName: string;
+  /** Fetched by the server layout; seeds the query so there's no loading state. */
+  initialChannels: ChannelList;
   user: UserNavProps;
 }) {
+  // channel.list always answers for the session's workspace and takes no
+  // input. workspaceId in the key gives each workspace its own cache entry, so
+  // one workspace's channels are never shown under another. The key still
+  // starts with orpc.channel.list.key(), so invalidating that refetches it.
+  const { data } = useQuery(
+    orpc.channel.list.queryOptions({
+      queryKey: [...orpc.channel.list.queryKey(), workspaceId],
+      initialData: initialChannels,
+    }),
+  );
+  // If the session switched workspaces elsewhere (another tab), a refetch
+  // answers for that workspace: keep this page's list until it navigates.
+  const channels =
+    data?.workspaceId === workspaceId ? data.channels : initialChannels.channels;
+
+  // Undefined outside a channel route (e.g. while redirecting to the first one).
+  const { channelId } = useParams<{ channelId?: string }>();
+
   return (
     <aside
       aria-label="Channels and members"
@@ -69,16 +91,18 @@ export function ChannelSidebar({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
-        <SidebarSection label="Channels" action={<CreateChannelDialog />}>
-          {MOCK_CHANNELS.map((channel, index) => {
-            // TODO: derive from the route once channels have pages.
-            const isActive = index === 0;
+        <SidebarSection
+          label="Channels"
+          action={<CreateChannelDialog workspaceId={workspaceId} />}
+        >
+          {channels.map((channel) => {
+            const isActive = channel.id === channelId;
 
             return (
               <li key={channel.id}>
-                <button
-                  type="button"
-                  aria-current={isActive ? "true" : undefined}
+                <Link
+                  href={channelPath(workspaceId, channel.id)}
+                  aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                     isActive
@@ -88,7 +112,7 @@ export function ChannelSidebar({
                 >
                   <Hash aria-hidden className="size-4 shrink-0" />
                   <span className="truncate">{channel.name}</span>
-                </button>
+                </Link>
               </li>
             );
           })}
