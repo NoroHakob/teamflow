@@ -30,3 +30,8 @@ export const readProtection = base.withRule(
 export const writeProtection = base.withRule(
   slidingWindow({ mode: "LIVE", interval: "10m", max: 5 }),
 );
+
+/** Shield, bot detection and a conversational limit, for sending chat messages. */
+export const messageProtection = base.withRule(
+  slidingWindow({ mode: "LIVE", interval: "1m", max: 30 }),
+);

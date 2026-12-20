@@ -1,7 +1,11 @@
 import { request } from "@arcjet/next";
 import { ORPCError } from "@orpc/server";
 
-import { readProtection, writeProtection } from "@/lib/arcjet";
+import {
+  messageProtection,
+  readProtection,
+  writeProtection,
+} from "@/lib/arcjet";
 
 import { os, type AuthedUser, type InitialContext } from "../base";
 
@@ -54,3 +58,6 @@ export const securedRead = protectWith("securedRead", readProtection);
 
 /** Shield, bot detection and the write limit: for procedures that change data. */
 export const securedWrite = protectWith("securedWrite", writeProtection);
+
+/** Shield, bot detection and the chat limit (30/min): for sending messages. */
+export const securedMessage = protectWith("securedMessage", messageProtection);

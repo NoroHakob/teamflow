@@ -1,7 +1,10 @@
 import { notFound } from "next/navigation";
-import { Hash, MessagesSquare } from "lucide-react";
+import { Hash } from "lucide-react";
 
-import { getChannels } from "../../../_lib/queries";
+import { ModeToggle } from "@/components/ui/theme-toggle";
+
+import { getChannels, getMessages } from "../../../_lib/queries";
+import { ChannelMessages } from "./_components/channel-messages";
 
 export default async function ChannelPage({
   params,
@@ -16,12 +19,15 @@ export default async function ChannelPage({
       : undefined;
   if (!channel) notFound();
 
+  // message.list checks the channel's workspace again on the server.
+  const initialMessages = await getMessages(channel.id);
+
   return (
     <section
       aria-labelledby="channel-title"
       className="flex min-w-0 flex-1 flex-col"
     >
-      <header className="flex h-14 shrink-0 items-center border-b px-4">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b px-4">
         <h1
           id="channel-title"
           className="flex min-w-0 items-center gap-1 font-semibold"
@@ -29,16 +35,16 @@ export default async function ChannelPage({
           <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate">{channel.name}</span>
         </h1>
+        <ModeToggle />
       </header>
 
-      {/* TODO: message list and composer. */}
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 overflow-y-auto px-4 text-center">
-        <MessagesSquare aria-hidden className="size-10 text-muted-foreground" />
-        <p className="font-medium">No messages yet</p>
-        <p className="text-sm text-muted-foreground">
-          This is the very beginning of #{channel.name}.
-        </p>
-      </div>
+      {/* Keyed so switching channels starts with a fresh draft and scroll. */}
+      <ChannelMessages
+        key={channel.id}
+        channelId={channel.id}
+        channelName={channel.name}
+        initialMessages={initialMessages}
+      />
     </section>
   );
 }

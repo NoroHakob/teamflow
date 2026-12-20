@@ -18,6 +18,11 @@ export const getWorkspaces = cache(() => client.workspace.list());
 /** Channels of the session's current workspace (creates "general" if none). */
 export const getChannels = cache(() => client.channel.list());
 
+/** Newest messages of a channel in the session's workspace, oldest first. */
+export const getMessages = cache((channelId: string) =>
+  client.message.list({ channelId }),
+);
+
 /** Org code the session is signed in to, or null when the token has no org. */
 export const getSessionWorkspaceId = cache(async () => {
   const organization = await getKindeServerSession().getOrganization();

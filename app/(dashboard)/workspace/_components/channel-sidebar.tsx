@@ -136,7 +136,14 @@ export function ChannelSidebar({
                 {initialsFor(user.name)}
               </AvatarFallback>
             </Avatar>
-            <span className="truncate text-sm">{user.name}</span>
+            <div className="grid min-w-0 flex-1 leading-tight">
+              <span className="truncate text-sm font-medium">{user.name}</span>
+              {user.email && (
+                <span className="truncate text-xs text-muted-foreground">
+                  {user.email}
+                </span>
+              )}
+            </div>
           </li>
         </SidebarSection>
       </div>

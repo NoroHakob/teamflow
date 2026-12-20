@@ -1,4 +1,5 @@
 import { channelRouter } from "./channel";
+import { messageRouter } from "./message";
 import { workspaceRouter } from "./workspace";
 
 // Root oRPC router. Lives under app/ but has no page/route file, so it is not
@@ -6,6 +7,7 @@ import { workspaceRouter } from "./workspace";
 export const router = {
   workspace: workspaceRouter,
   channel: channelRouter,
+  message: messageRouter,
 };
 
 export type AppRouter = typeof router;

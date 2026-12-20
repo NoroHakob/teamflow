@@ -1,10 +1,10 @@
 import { ORPCError } from "@orpc/server";
 
-import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { createChannelSchema } from "@/lib/schemas/channel";
 
 import { authed } from "./base";
+import { isUniqueViolation, logDatabaseError } from "./db-errors";
 import { securedRead, securedWrite } from "./middlewares/arcjet";
 import { requireWorkspace } from "./middlewares/workspace";
 
@@ -20,25 +20,6 @@ export type ChannelList = {
 const DEFAULT_CHANNEL_NAME = "general";
 
 const channelSummary = { id: true, name: true } as const;
-
-// Only the Prisma error code is logged: messages and meta can hold user input
-// or connection details.
-function logDatabaseError(procedure: string, error: unknown) {
-  let code = "unknown";
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    code = error.code;
-  } else if (error instanceof Prisma.PrismaClientInitializationError) {
-    code = error.errorCode ?? "initialization";
-  }
-  console.error(`[${procedure}] database error, code: ${code}`);
-}
-
-function isUniqueViolation(error: unknown) {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2002"
-  );
-}
 
 function findChannels(workspaceId: string) {
   return db.channel.findMany({

@@ -20,6 +20,26 @@ model Channel {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  messages Message[]
+
   @@unique([workspaceId, name])
   @@index([workspaceId])
+}
+
+model Message {
+  id           String   @id @default(cuid())
+  /// Plain text for now; will hold serialized TipTap JSON later.
+  content      String
+  channelId    String
+  channel      Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  /// Kinde user id of the author.
+  authorId     String
+  // Snapshot of the author at send time: Kinde users are not in our database.
+  authorName   String
+  authorEmail  String
+  authorAvatar String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([channelId, createdAt])
 }
