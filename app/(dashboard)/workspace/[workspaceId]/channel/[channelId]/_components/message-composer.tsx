@@ -90,7 +90,11 @@ export function MessageComposer({
         // Returned, so the mutation stays pending until the new message is
         // listed. A failed refetch doesn't throw; the message is saved anyway.
         await queryClient.invalidateQueries({
-          queryKey: orpc.message.list.queryKey({ input: { channelId } }),
+          // Matches the channel's infinite query, so all its loaded pages.
+          queryKey: orpc.message.list.key({
+            type: "infinite",
+            input: { channelId },
+          }),
         });
       },
       onError: (error) => {

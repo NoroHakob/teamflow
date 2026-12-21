@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type Ref } from "react";
 import { MessagesSquare } from "lucide-react";
 
 import type { ChatMessage } from "@/lib/schemas/dto";
@@ -134,10 +134,13 @@ function MessageRow({
 export function MessageList({
   messages,
   channelName,
+  listRef,
 }: {
   /** Oldest first. */
   messages: ChatMessage[];
   channelName: string;
+  /** The list element; its children are the messages' rows, in order. */
+  listRef?: Ref<HTMLOListElement>;
 }) {
   if (messages.length === 0) {
     return (
@@ -152,7 +155,11 @@ export function MessageList({
   }
 
   return (
-    <ol aria-label={`Messages in #${channelName}`} className="py-4">
+    <ol
+      ref={listRef}
+      aria-label={`Messages in #${channelName}`}
+      className="py-4"
+    >
       {messages.map((message, index) => (
         <MessageRow
           key={message.id}

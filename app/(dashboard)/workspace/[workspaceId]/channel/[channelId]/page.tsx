@@ -20,7 +20,7 @@ export default async function ChannelPage({
   if (!channel) notFound();
 
   // message.list checks the channel's workspace again on the server.
-  const initialMessages = await getMessages(channel.id);
+  const initialPage = await getMessages(channel.id);
 
   return (
     <section
@@ -43,7 +43,7 @@ export default async function ChannelPage({
         key={channel.id}
         channelId={channel.id}
         channelName={channel.name}
-        initialMessages={initialMessages}
+        initialPage={initialPage}
       />
     </section>
   );

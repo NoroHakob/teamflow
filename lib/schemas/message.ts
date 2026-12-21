@@ -38,4 +38,7 @@ export type CreateMessageInput = z.infer<typeof createMessageSchema>;
 
 export const listMessagesSchema = z.object({
   channelId: z.string().min(1),
+  /** Id of a message in the channel: return the messages older than it. */
+  cursor: z.string().min(1).optional(),
+  limit: z.int().min(1).max(50).default(30),
 });

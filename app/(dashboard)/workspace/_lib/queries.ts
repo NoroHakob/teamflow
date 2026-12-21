@@ -18,7 +18,7 @@ export const getWorkspaces = cache(() => client.workspace.list());
 /** Channels of the session's current workspace (creates "general" if none). */
 export const getChannels = cache(() => client.channel.list());
 
-/** Newest messages of a channel in the session's workspace, oldest first. */
+/** Newest page of messages of a channel in the session's workspace. */
 export const getMessages = cache((channelId: string) =>
   client.message.list({ channelId }),
 );

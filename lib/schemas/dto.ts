@@ -52,4 +52,11 @@ export const chatMessageSchema = z.strictObject({
 
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
-export const chatMessageListSchema = z.array(chatMessageSchema);
+export const chatMessagePageSchema = z.strictObject({
+  /** Oldest first. */
+  items: z.array(chatMessageSchema),
+  /** Id of the oldest item when older messages exist: the next page's cursor. */
+  nextCursor: z.string().nullable(),
+});
+
+export type ChatMessagePage = z.infer<typeof chatMessagePageSchema>;

@@ -1,10 +1,13 @@
 import { ORPCError } from "@orpc/server";
+import type { z } from "zod";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import {
-  chatMessageListSchema,
+  chatMessagePageSchema,
   chatMessageSchema,
   type ChatMessage,
+  type ChatMessagePage,
 } from "@/lib/schemas/dto";
 import { createMessageSchema, listMessagesSchema } from "@/lib/schemas/message";
 
@@ -12,9 +15,6 @@ import { authed, type AuthedUser } from "./base";
 import { isForeignKeyViolation, logDatabaseError } from "./db-errors";
 import { securedMessage, securedRead } from "./middlewares/arcjet";
 import { requireWorkspace } from "./middlewares/workspace";
-
-/** How many of the newest messages message.list returns (paging comes later). */
-const MESSAGE_PAGE_SIZE = 50;
 
 const chatMessage = {
   id: true,
@@ -56,25 +56,57 @@ function authorSnapshot(user: AuthedUser) {
   };
 }
 
+/** One page of messages, or null if the channel or the cursor isn't found. */
+async function findMessagePage(
+  { channelId, cursor, limit }: z.output<typeof listMessagesSchema>,
+  workspaceId: string,
+): Promise<ChatMessagePage | null> {
+  if (!(await isWorkspaceChannel(channelId, workspaceId))) return null;
+
+  let olderThanCursor: Prisma.MessageWhereInput = {};
+  if (cursor !== undefined) {
+    // With the channelId: a cursor from another channel counts as not found.
+    const from = await db.message.findFirst({
+      where: { id: cursor, channelId },
+      select: { id: true, createdAt: true },
+    });
+    if (!from) return null;
+
+    olderThanCursor = {
+      // Implied by the OR below, but gives the index a range to start from.
+      createdAt: { lte: from.createdAt },
+      OR: [
+        { createdAt: { lt: from.createdAt } },
+        { createdAt: from.createdAt, id: { lt: from.id } },
+      ],
+    };
+  }
+
+  const newestFirst = await db.message.findMany({
+    where: { channelId, ...olderThanCursor },
+    // id breaks ties between messages created in the same millisecond.
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    // One extra row tells whether older messages exist.
+    take: limit + 1,
+    select: chatMessage,
+  });
+
+  const items = newestFirst.slice(0, limit).reverse();
+  return {
+    items,
+    nextCursor: newestFirst.length > limit ? items[0].id : null,
+  };
+}
+
 export const listMessages = authed
   .use(securedRead)
   .use(requireWorkspace)
   .input(listMessagesSchema)
-  .output(chatMessageListSchema)
-  .handler(async ({ input, context }): Promise<ChatMessage[]> => {
-    let found: boolean;
-    let newestFirst: ChatMessage[];
+  .output(chatMessagePageSchema)
+  .handler(async ({ input, context }): Promise<ChatMessagePage> => {
+    let page: ChatMessagePage | null;
     try {
-      found = await isWorkspaceChannel(input.channelId, context.workspaceId);
-      newestFirst = found
-        ? await db.message.findMany({
-            where: { channelId: input.channelId },
-            // id breaks ties between messages created in the same millisecond.
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            take: MESSAGE_PAGE_SIZE,
-            select: chatMessage,
-          })
-        : [];
+      page = await findMessagePage(input, context.workspaceId);
     } catch (error) {
       logDatabaseError("message.list", error);
       throw new ORPCError("INTERNAL_SERVER_ERROR", {
@@ -82,10 +114,8 @@ export const listMessages = authed
       });
     }
 
-    if (!found) throw channelNotFound();
-
-    // Newest 50, shown oldest → newest.
-    return newestFirst.reverse();
+    if (!page) throw channelNotFound();
+    return page;
   });
 
 export const createMessage = authed
