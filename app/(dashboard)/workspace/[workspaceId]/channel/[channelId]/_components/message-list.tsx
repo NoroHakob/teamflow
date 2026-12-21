@@ -7,6 +7,7 @@ import type { ChatMessage } from "@/app/router/message";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 import { initialsFor } from "../../../../_components/user-nav";
+import { MessageContent } from "./message-content";
 
 /** Messages from one author this close together share a single header. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -75,12 +76,7 @@ function MessageRow({
   message: ChatMessage;
   showHeader: boolean;
 }) {
-  // Plain text only: React escapes it, and pre-wrap keeps the typed line breaks.
-  const content = (
-    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-      {message.content}
-    </p>
-  );
+  const content = <MessageContent content={message.content} />;
 
   if (!showHeader) {
     return (

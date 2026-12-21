@@ -28,7 +28,7 @@ model Channel {
 
 model Message {
   id           String   @id @default(cuid())
-  /// Plain text for now; will hold serialized TipTap JSON later.
+  /// Serialized TipTap JSON; plain text in messages from before the editor.
   content      String
   channelId    String
   channel      Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)

@@ -1,16 +1,52 @@
 "use client";
 
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, type FormEvent } from "react";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, SendHorizontal } from "lucide-react";
+import { Placeholder } from "@tiptap/extensions";
+import type { EditorView } from "@tiptap/pm/view";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { Loader2, Paperclip, SendHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
 import { orpc } from "@/lib/orpc";
-import { createMessageSchema, MESSAGE_MAX_LENGTH } from "@/lib/schemas/message";
+import {
+  richTextClassName,
+  richTextExtensions,
+} from "@/lib/rich-text-extensions";
+import { createMessageSchema } from "@/lib/schemas/message";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
-// Plain text for now; a TipTap editor will replace the textarea later.
+import { ComposerToolbar } from "./composer-toolbar";
+
+function isInListItem({ state }: EditorView) {
+  const { $from } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name === "listItem") return true;
+  }
+  return false;
+}
+
+// Runs before TipTap's own key bindings; returning false leaves the key to them.
+function handleKeyDown(view: EditorView, event: KeyboardEvent) {
+  // Enter that confirms an IME composition (e.g. Japanese input) must not send.
+  if (event.key !== "Enter" || event.isComposing) return false;
+
+  // Mod+Enter always sends. Otherwise Shift+Enter is a line break, and Enter in
+  // a list adds an item (or leaves the list from an empty one).
+  const isMod = event.ctrlKey || event.metaKey;
+  if (!isMod && (event.shiftKey || isInListItem(view))) return false;
+
+  view.dom.closest("form")?.requestSubmit();
+  return true;
+}
+
 export function MessageComposer({
   channelId,
   channelName,
@@ -21,13 +57,35 @@ export function MessageComposer({
   /** Called before the list refetches, e.g. to scroll to the new message. */
   onSent?: () => void;
 }) {
-  const [content, setContent] = useState("");
   const queryClient = useQueryClient();
+
+  const editor = useEditor({
+    // Created in the browser only: the server has no DOM to render it into.
+    immediatelyRender: false,
+    extensions: [
+      ...richTextExtensions,
+      Placeholder.configure({ placeholder: `Message #${channelName}` }),
+    ],
+    editorProps: {
+      attributes: {
+        "aria-label": `Message #${channelName}`,
+        "aria-multiline": "true",
+        class: "min-h-10 px-3 py-2 outline-none",
+      },
+      handleKeyDown,
+    },
+  });
+
+  const isEmpty =
+    useEditorState({
+      editor,
+      selector: ({ editor }) => !editor?.state.doc.textContent.trim(),
+    }) ?? true;
 
   const sendMessage = useMutation(
     orpc.message.create.mutationOptions({
       onSuccess: async () => {
-        setContent("");
+        editor?.commands.clearContent();
         onSent?.();
         // Returned, so the mutation stays pending until the new message is
         // listed. A failed refetch doesn't throw; the message is saved anyway.
@@ -37,7 +95,7 @@ export function MessageComposer({
       },
       onError: (error) => {
         // ORPCError messages are written for users (rate limit, not found…);
-        // anything else gets a generic message. The typed text is kept.
+        // anything else gets a generic message. The content is kept.
         toast.error(
           error instanceof ORPCError
             ? error.message
@@ -48,72 +106,77 @@ export function MessageComposer({
   );
 
   const isPending = sendMessage.isPending;
-  const canSend = content.trim().length > 0 && !isPending;
 
-  function send() {
-    if (isPending) return;
-    const parsed = createMessageSchema.safeParse({ channelId, content });
+  // Locked while sending: the content is cleared on success, so anything typed
+  // meanwhile would be lost. Locking drops the focus, so give it back after.
+  useEffect(() => {
+    if (!editor || editor.isEditable === !isPending) return;
+    editor.setEditable(!isPending);
+    if (!isPending) editor.commands.focus();
+  }, [editor, isPending]);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editor || isEmpty || isPending) return;
+
+    // The server validates again; checking here gives the specific message.
+    const parsed = createMessageSchema.safeParse({
+      channelId,
+      content: JSON.stringify(editor.getJSON()),
+    });
     if (!parsed.success) {
-      // Empty input never gets here (the button is disabled, Enter is ignored).
-      const issue = parsed.error.issues[0];
-      if (content.trim()) toast.error(issue?.message ?? "Invalid message.");
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid message.");
       return;
     }
     sendMessage.mutate(parsed.data);
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    send();
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // Enter sends, Shift+Enter adds a line. Enter that confirms an IME
-    // composition (e.g. Japanese input) must not send.
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      send();
-    }
-  }
-
   return (
     <form onSubmit={handleSubmit} className="shrink-0 px-4 pb-4">
-      <div className="flex items-end gap-2 rounded-xl border bg-background p-2 shadow-xs transition-colors focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-        <label htmlFor="message-input" className="sr-only">
-          Message #{channelName}
-        </label>
-        <textarea
-          id="message-input"
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={`Message #${channelName}`}
-          rows={1}
-          maxLength={MESSAGE_MAX_LENGTH}
-          // Read-only while sending: the text is cleared on success, so
-          // anything typed meanwhile would be lost.
-          readOnly={isPending}
-          aria-busy={isPending}
-          autoComplete="off"
-          className="field-sizing-content max-h-48 min-h-9 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-5 outline-none placeholder:text-muted-foreground"
-        />
-        <Button
-          type="submit"
-          size="icon"
-          disabled={!canSend}
-          aria-label="Send message"
-          className="shrink-0"
-        >
-          {isPending ? (
-            <Loader2 aria-hidden className="animate-spin" />
-          ) : (
-            <SendHorizontal aria-hidden />
+      <div
+        aria-busy={isPending}
+        className="rounded-xl border bg-background shadow-xs transition-colors focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+      >
+        <ComposerToolbar editor={editor} disabled={isPending} />
+
+        <EditorContent
+          editor={editor}
+          className={cn(
+            richTextClassName,
+            "max-h-48 min-h-10 overflow-y-auto",
+            // The placeholder text is set by TipTap as a data attribute.
+            "[&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:text-muted-foreground [&_.is-editor-empty]:before:content-[attr(data-placeholder)]",
           )}
-        </Button>
+        />
+
+        <div className="flex items-center justify-between gap-2 p-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {/* TODO: UploadThing. aria-disabled rather than disabled, which
+                  would also block the hover and focus the tooltip needs. */}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-disabled
+                className="cursor-not-allowed text-muted-foreground opacity-50"
+              >
+                <Paperclip aria-hidden />
+                Attach
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Coming soon</TooltipContent>
+          </Tooltip>
+
+          <Button type="submit" size="sm" disabled={isEmpty || isPending}>
+            {isPending ? (
+              <Loader2 aria-hidden className="animate-spin" />
+            ) : (
+              <SendHorizontal aria-hidden />
+            )}
+            Send
+          </Button>
+        </div>
       </div>
     </form>
   );
