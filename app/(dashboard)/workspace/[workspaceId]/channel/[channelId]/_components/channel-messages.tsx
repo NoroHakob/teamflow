@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import type { ChatMessage } from "@/app/router/message";
+import type { ChatMessage } from "@/lib/schemas/dto";
 import { orpc } from "@/lib/orpc";
 
 import { MessageComposer } from "./message-composer";

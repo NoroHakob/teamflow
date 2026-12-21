@@ -17,6 +17,35 @@ const eslintConfig = defineConfig([
     // Prisma generated client:
     "generated/**",
   ]),
+  // Data access goes through the oRPC procedures: they check the session, rate
+  // limits and workspace, and return only DTO fields. Nothing else may touch
+  // the database client or the generated Prisma code, not even for types.
+  {
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              // The alias or any relative path: @/lib/db, ../../lib/db, ./db.ts
+              regex: String.raw`^(@|\.{1,2})/(.*/)?db(\.[cm]?[jt]s)?$`,
+              message:
+                "Only app/router/** may use the database. Call an oRPC procedure instead.",
+            },
+            {
+              regex: String.raw`(^|/)generated/prisma(/|$)`,
+              message:
+                "Only app/router/** may use Prisma. Use the DTO types from @/lib/schemas/dto instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["app/router/**", "lib/db.ts", "prisma7.config.ts"],
+    rules: { "no-restricted-imports": "off" },
+  },
 ]);
 
 export default eslintConfig;

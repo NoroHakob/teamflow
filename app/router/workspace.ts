@@ -7,24 +7,23 @@ import {
   describeKindeError,
   kindeErrorStatus,
 } from "@/lib/kinde-management";
+import {
+  workspaceListSchema,
+  workspaceSchema,
+  type Workspace,
+  type WorkspaceList,
+} from "@/lib/schemas/dto";
 import { createWorkspaceSchema } from "@/lib/schemas/workspace";
 
 import { authed } from "./base";
 import { securedRead, securedWrite } from "./middlewares/arcjet";
-
-export type Workspace = { id: string; name: string };
-
-export type WorkspaceList = {
-  workspaces: Workspace[];
-  /** Org code of the session's current organization, else the first workspace. */
-  currentWorkspace: string | null;
-};
 
 // Workspaces = the user's Kinde organizations.
 // Names come from the ID token "organizations" claim. Until that claim is
 // enabled in Kinde, only org codes are available, so the code doubles as name.
 export const listWorkspaces = authed
   .use(securedRead)
+  .output(workspaceListSchema)
   .handler(async (): Promise<WorkspaceList> => {
     const { getOrganization, getUserOrganizations } = getKindeServerSession();
     const [current, result] = await Promise.all([
@@ -76,6 +75,7 @@ function toCreateError(error: unknown) {
 export const createWorkspace = authed
   .use(securedWrite)
   .input(createWorkspaceSchema)
+  .output(workspaceSchema)
   .handler(async ({ input, context }): Promise<Workspace> => {
     let orgCode: string;
     try {

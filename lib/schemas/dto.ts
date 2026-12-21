@@ -1,0 +1,55 @@
+import { z } from "zod";
+
+// What the oRPC procedures return, and nothing else. Strict: a field missing
+// from these schemas fails the call instead of leaking to the client. The
+// types are derived from the schemas, so the two can't drift apart.
+//
+// These describe data that is already stored, so they check shape only. Input
+// rules (lengths, formats) don't belong here: older rows may not meet them.
+
+export const workspaceSchema = z.strictObject({
+  /** Kinde org code. */
+  id: z.string(),
+  name: z.string(),
+});
+
+export type Workspace = z.infer<typeof workspaceSchema>;
+
+export const workspaceListSchema = z.strictObject({
+  workspaces: z.array(workspaceSchema),
+  /** Org code of the session's current organization, else the first workspace. */
+  currentWorkspace: z.string().nullable(),
+});
+
+export type WorkspaceList = z.infer<typeof workspaceListSchema>;
+
+export const channelSummarySchema = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+});
+
+export type ChannelSummary = z.infer<typeof channelSummarySchema>;
+
+export const channelListSchema = z.strictObject({
+  /** The session's current workspace (Kinde org code) these channels belong to. */
+  workspaceId: z.string(),
+  channels: z.array(channelSummarySchema),
+});
+
+export type ChannelList = z.infer<typeof channelListSchema>;
+
+export const chatMessageSchema = z.strictObject({
+  id: z.string(),
+  /** Serialized TipTap JSON; plain text in messages from before the editor. */
+  content: z.string(),
+  authorId: z.string(),
+  authorName: z.string(),
+  /** Empty when the author had no email, so not z.email(). */
+  authorEmail: z.string(),
+  authorAvatar: z.string().nullable(),
+  createdAt: z.date(),
+});
+
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+export const chatMessageListSchema = z.array(chatMessageSchema);

@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Hash } from "lucide-react";
 
-import type { ChannelList } from "@/app/router/channel";
+import type { ChannelList } from "@/lib/schemas/dto";
 import { orpc } from "@/lib/orpc";
 import { channelPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";

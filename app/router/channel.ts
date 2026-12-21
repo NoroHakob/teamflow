@@ -2,19 +2,17 @@ import { ORPCError } from "@orpc/server";
 
 import { db } from "@/lib/db";
 import { createChannelSchema } from "@/lib/schemas/channel";
+import {
+  channelListSchema,
+  channelSummarySchema,
+  type ChannelList,
+  type ChannelSummary,
+} from "@/lib/schemas/dto";
 
 import { authed } from "./base";
 import { isUniqueViolation, logDatabaseError } from "./db-errors";
 import { securedRead, securedWrite } from "./middlewares/arcjet";
 import { requireWorkspace } from "./middlewares/workspace";
-
-export type ChannelSummary = { id: string; name: string };
-
-export type ChannelList = {
-  /** The session's current workspace (Kinde org code) these channels belong to. */
-  workspaceId: string;
-  channels: ChannelSummary[];
-};
 
 /** Created on first visit so every workspace has at least one channel. */
 const DEFAULT_CHANNEL_NAME = "general";
@@ -33,6 +31,7 @@ function findChannels(workspaceId: string) {
 export const listChannels = authed
   .use(securedRead)
   .use(requireWorkspace)
+  .output(channelListSchema)
   .handler(async ({ context }): Promise<ChannelList> => {
     const { workspaceId } = context;
 
@@ -66,6 +65,7 @@ export const createChannel = authed
   .use(securedWrite)
   .use(requireWorkspace)
   .input(createChannelSchema)
+  .output(channelSummarySchema)
   .handler(async ({ input, context }): Promise<ChannelSummary> => {
     try {
       return await db.channel.create({

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { MessagesSquare } from "lucide-react";
 
-import type { ChatMessage } from "@/app/router/message";
+import type { ChatMessage } from "@/lib/schemas/dto";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 import { initialsFor } from "../../../../_components/user-nav";

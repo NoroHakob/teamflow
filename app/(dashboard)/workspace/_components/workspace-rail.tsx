@@ -10,7 +10,7 @@ import {
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 import { UserNav, type UserNavProps } from "./user-nav";
 
-import type { Workspace } from "@/app/router/workspace";
+import type { Workspace } from "@/lib/schemas/dto";
 
 // Fixed palette; white text stays readable on each in light and dark mode.
 const WORKSPACE_COLORS = [

@@ -1,22 +1,17 @@
 import { ORPCError } from "@orpc/server";
 
 import { db } from "@/lib/db";
+import {
+  chatMessageListSchema,
+  chatMessageSchema,
+  type ChatMessage,
+} from "@/lib/schemas/dto";
 import { createMessageSchema, listMessagesSchema } from "@/lib/schemas/message";
 
 import { authed, type AuthedUser } from "./base";
 import { isForeignKeyViolation, logDatabaseError } from "./db-errors";
 import { securedMessage, securedRead } from "./middlewares/arcjet";
 import { requireWorkspace } from "./middlewares/workspace";
-
-export type ChatMessage = {
-  id: string;
-  content: string;
-  authorId: string;
-  authorName: string;
-  authorEmail: string;
-  authorAvatar: string | null;
-  createdAt: Date;
-};
 
 /** How many of the newest messages message.list returns (paging comes later). */
 const MESSAGE_PAGE_SIZE = 50;
@@ -65,6 +60,7 @@ export const listMessages = authed
   .use(securedRead)
   .use(requireWorkspace)
   .input(listMessagesSchema)
+  .output(chatMessageListSchema)
   .handler(async ({ input, context }): Promise<ChatMessage[]> => {
     let found: boolean;
     let newestFirst: ChatMessage[];
@@ -96,6 +92,7 @@ export const createMessage = authed
   .use(securedMessage)
   .use(requireWorkspace)
   .input(createMessageSchema)
+  .output(chatMessageSchema)
   .handler(async ({ input, context }): Promise<ChatMessage> => {
     let found: boolean;
     try {
