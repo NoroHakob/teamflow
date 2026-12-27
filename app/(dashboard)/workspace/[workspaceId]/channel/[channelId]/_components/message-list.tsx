@@ -5,8 +5,10 @@ import { MessagesSquare } from "lucide-react";
 
 import type { ChatMessage } from "@/lib/schemas/dto";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
 
 import { initialsFor } from "../../../../_components/user-nav";
+import { isOptimisticMessage } from "./message-cache";
 import { MessageContent } from "./message-content";
 
 /** Messages from one author this close together share a single header. */
@@ -106,18 +108,27 @@ function MessageRow({
   message: ChatMessage;
   showHeader: boolean;
 }) {
+  const isSending = isOptimisticMessage(message);
   const content = (
     <>
       {message.content !== "" && <MessageContent content={message.content} />}
       {message.imageUrl && (
         <MessageImage url={message.imageUrl} authorName={message.authorName} />
       )}
+      {isSending && (
+        <span className="text-xs text-muted-foreground">Sending…</span>
+      )}
     </>
   );
 
   if (!showHeader) {
     return (
-      <li className="group flex gap-3 rounded-md px-4 py-0.5 hover:bg-muted/50">
+      <li
+        className={cn(
+          "group flex gap-3 rounded-md px-4 py-0.5 hover:bg-muted/50",
+          isSending && "opacity-60",
+        )}
+      >
         <div className="flex w-9 shrink-0 justify-end pt-0.5">
           <MessageTime
             date={message.createdAt}
@@ -135,7 +146,12 @@ function MessageRow({
   }
 
   return (
-    <li className="group mt-3 flex gap-3 rounded-md px-4 py-1 first:mt-0 hover:bg-muted/50">
+    <li
+      className={cn(
+        "group mt-3 flex gap-3 rounded-md px-4 py-1 first:mt-0 hover:bg-muted/50",
+        isSending && "opacity-60",
+      )}
+    >
       <Avatar className="mt-0.5 size-9 rounded-lg after:rounded-lg">
         {message.authorAvatar && (
           <AvatarImage

@@ -11,7 +11,12 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Placeholder } from "@tiptap/extensions";
 import type { EditorView } from "@tiptap/pm/view";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import {
+  EditorContent,
+  useEditor,
+  useEditorState,
+  type JSONContent,
+} from "@tiptap/react";
 import { ImagePlus, Loader2, SendHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -34,7 +39,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+import { useCurrentAuthor } from "../../../../_components/current-author";
 import { ComposerToolbar } from "./composer-toolbar";
+import {
+  messageListKey,
+  optimisticMessageId,
+  withMessageAppended,
+  withMessageRemoved,
+  withMessageReplaced,
+  type MessageListData,
+} from "./message-cache";
 
 /** The image picked for the next message. */
 type Attachment = {
@@ -78,6 +92,35 @@ function handleKeyDown(view: EditorView, event: KeyboardEvent) {
   return true;
 }
 
+/** What a send needs besides its input: to show it now and to undo it. */
+type Draft = {
+  optimisticId: string;
+  /** The editor's document, put back if sending fails; null without text. */
+  editorContent: JSONContent | null;
+  /** The sent image; its preview URL is freed once the real message shows. */
+  attachment: Attachment | null;
+};
+
+type SendContext = {
+  optimisticId: string;
+  /** The cache before this send, and right after its optimistic message. */
+  previous: MessageListData | undefined;
+  optimistic: MessageListData | undefined;
+};
+
+// These errors mean the message wasn't saved. Anything else (a network error,
+// a 500) leaves it unknown, so the list is refetched after the rollback.
+const NOT_SAVED_CODES = new Set([
+  "BAD_REQUEST",
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "TOO_MANY_REQUESTS",
+]);
+
+/** Kept long enough for the saved message to render in its place. */
+const PREVIEW_RELEASE_DELAY_MS = 1000;
+
 export function MessageComposer({
   channelId,
   channelName,
@@ -85,25 +128,53 @@ export function MessageComposer({
 }: {
   channelId: string;
   channelName: string;
-  /** Called before the list refetches, e.g. to scroll to the new message. */
+  /** Called as the optimistic message is added, e.g. to scroll to it. */
   onSent?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const author = useCurrentAuthor();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nextAttachmentId = useRef(0);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
+  // The same, readable at once: two submits in a row must not both send it.
+  const attachmentRef = useRef<Attachment | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
+  // Each input object passed to mutate(), with what onMutate & co. need.
+  const drafts = useRef(new WeakMap<object, Draft>());
+  // Preview URLs this composer still owns: freed when removed or on unmount.
+  // A sent image's URL moves to its draft and is freed after it's replaced.
+  const ownedPreviews = useRef(new Set<string>());
+  const isMounted = useRef(false);
 
   const { startUpload, isUploading } = useUploadThing("messageImage", {
     onUploadProgress: setUploadProgress,
   });
 
-  // Free each preview's object URL once it's replaced or the composer unmounts.
-  const previewUrl = attachment?.previewUrl;
   useEffect(() => {
-    if (!previewUrl) return;
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+    const previews = ownedPreviews.current;
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      previews.forEach((url) => URL.revokeObjectURL(url));
+      previews.clear();
+    };
+  }, []);
+
+  function commitAttachment(next: Attachment | null) {
+    attachmentRef.current = next;
+    setAttachment(next);
+  }
+
+  function releasePreview(url: string) {
+    ownedPreviews.current.delete(url);
+    URL.revokeObjectURL(url);
+  }
+
+  function removeAttachment() {
+    const current = attachmentRef.current;
+    if (current) releasePreview(current.previewUrl);
+    commitAttachment(null);
+  }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -120,18 +191,21 @@ export function MessageComposer({
       return;
     }
 
+    removeAttachment();
     const id = ++nextAttachmentId.current;
+    const previewUrl = URL.createObjectURL(file);
+    ownedPreviews.current.add(previewUrl);
     setUploadProgress(0);
-    setAttachment({ id, previewUrl: URL.createObjectURL(file), key: null });
+    commitAttachment({ id, previewUrl, key: null });
 
     // Only applies to the attachment still shown: it may have been removed or
     // replaced while uploading.
     try {
       const [uploaded] = (await startUpload([file])) ?? [];
       if (!uploaded) throw new Error("No file uploaded");
-      setAttachment((current) =>
-        current?.id === id ? { ...current, key: uploaded.key } : current,
-      );
+      const current = attachmentRef.current;
+      if (current?.id === id)
+        commitAttachment({ ...current, key: uploaded.key });
     } catch (error) {
       toast.error(
         error instanceof Error &&
@@ -140,7 +214,7 @@ export function MessageComposer({
           ? uploadErrorMessage({ code: error.code, message: error.message })
           : "Could not upload the image. Please try again.",
       );
-      setAttachment((current) => (current?.id === id ? null : current));
+      if (attachmentRef.current?.id === id) removeAttachment();
     }
   }
 
@@ -167,75 +241,152 @@ export function MessageComposer({
       selector: ({ editor }) => !editor?.state.doc.textContent.trim(),
     }) ?? true;
 
+  /** Puts a failed message back without overwriting anything typed since. */
+  function restoreDraft({ editorContent, attachment: image }: Draft) {
+    if (editorContent && editor && !editor.isDestroyed) {
+      if (editor.isEmpty) {
+        editor.commands.setContent(editorContent);
+      } else {
+        editor.commands.insertContentAt(0, editorContent.content ?? []);
+      }
+    }
+    if (!image) return;
+    if (isMounted.current && attachmentRef.current === null) {
+      ownedPreviews.current.add(image.previewUrl);
+      commitAttachment(image);
+    } else {
+      // Another image is attached now, or the composer is gone.
+      URL.revokeObjectURL(image.previewUrl);
+    }
+  }
+
   const sendMessage = useMutation(
+    // The callbacks read refs, but TanStack Query only calls them outside
+    // render (when a send starts and settles), which this rule can't tell.
+    // eslint-disable-next-line react-hooks/refs
     orpc.message.create.mutationOptions({
-      onSuccess: async () => {
-        editor?.commands.clearContent();
-        setAttachment(null);
-        onSent?.();
-        // Returned, so the mutation stays pending until the new message is
-        // listed. A failed refetch doesn't throw; the message is saved anyway.
-        await queryClient.invalidateQueries({
-          // Matches the channel's infinite query, so all its loaded pages.
-          queryKey: orpc.message.list.key({
-            type: "infinite",
-            input: { channelId },
-          }),
+      // One at a time per channel, in the order sent, so the server saves them
+      // in the order shown. Each optimistic message still appears at once:
+      // onMutate runs before a queued mutation waits for its turn.
+      scope: { id: `message.create:${channelId}` },
+      onMutate: async (input): Promise<SendContext> => {
+        const draft = drafts.current.get(input);
+        const optimisticId = draft?.optimisticId ?? optimisticMessageId();
+        const queryKey = messageListKey(channelId);
+
+        // A fetch landing after this would overwrite the optimistic message.
+        await queryClient.cancelQueries({ queryKey });
+        const previous = queryClient.getQueryData(queryKey);
+        const withOptimistic = withMessageAppended(previous, {
+          id: optimisticId,
+          content: input.content,
+          authorId: author.id,
+          authorName: author.name,
+          // Not shown in the list; the saved message brings the real one.
+          authorEmail: "",
+          authorAvatar: author.avatar,
+          imageUrl: draft?.attachment?.previewUrl ?? null,
+          createdAt: new Date(),
         });
+        onSent?.();
+        queryClient.setQueryData(queryKey, withOptimistic);
+        // Read back: structural sharing may store a different object, and
+        // onError compares with exactly what the cache holds.
+        const optimistic = queryClient.getQueryData(queryKey);
+        return { optimisticId, previous, optimistic };
       },
-      onError: (error) => {
+      onSuccess: (message, input, context) => {
+        // Only this message changes: no refetch of the loaded pages.
+        queryClient.setQueryData(messageListKey(channelId), (data) =>
+          withMessageReplaced(data, context.optimisticId, message),
+        );
+        const previewUrl = drafts.current.get(input)?.attachment?.previewUrl;
+        if (previewUrl) {
+          setTimeout(
+            () => URL.revokeObjectURL(previewUrl),
+            PREVIEW_RELEASE_DELAY_MS,
+          );
+        }
+      },
+      onError: (error, input, context) => {
+        const queryKey = messageListKey(channelId);
+        if (context) {
+          // The snapshot, if nothing else changed the list since; otherwise
+          // only this message comes out, keeping other sends and new pages.
+          if (queryClient.getQueryData(queryKey) === context.optimistic) {
+            queryClient.setQueryData(queryKey, context.previous);
+          } else {
+            queryClient.setQueryData(queryKey, (data) =>
+              withMessageRemoved(data, context.optimisticId),
+            );
+          }
+        }
+
+        const draft = drafts.current.get(input);
+        if (draft) restoreDraft(draft);
+
+        const notSaved =
+          error instanceof ORPCError && NOT_SAVED_CODES.has(error.code);
+        if (!notSaved) void queryClient.invalidateQueries({ queryKey });
+
         // ORPCError messages are written for users (rate limit, not found…);
-        // anything else gets a generic message. The content is kept.
+        // anything else gets a generic message.
         toast.error(
           error instanceof ORPCError
             ? error.message
             : "Something went wrong. Please try again.",
         );
       },
+      onSettled: (_data, _error, input) => {
+        drafts.current.delete(input);
+      },
     }),
   );
 
-  const isPending = sendMessage.isPending;
   const hasImage = attachment?.key != null;
   // An image still uploading has no key yet, so it can't be sent.
   const canSend =
-    !isPending &&
-    !isUploading &&
-    attachment?.key !== null &&
-    (!isEmpty || hasImage);
-
-  // Locked while sending: the content is cleared on success, so anything typed
-  // meanwhile would be lost. Locking drops the focus, so give it back after.
-  useEffect(() => {
-    if (!editor || editor.isEditable === !isPending) return;
-    editor.setEditable(!isPending);
-    if (!isPending) editor.commands.focus();
-  }, [editor, isPending]);
+    !isUploading && attachment?.key !== null && (!isEmpty || hasImage);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || !canSend) return;
+    if (!editor || isUploading) return;
 
+    // Read live, not from state: the editor and attachment are cleared below,
+    // so a second submit before the next render finds nothing to send.
+    const image = attachmentRef.current;
+    const hasText = editor.state.doc.textContent.trim() !== "";
+    if (image?.key === null || (!hasText && !image)) return;
+
+    const editorContent = hasText ? editor.getJSON() : null;
     // The server validates again; checking here gives the specific message.
     const parsed = createMessageSchema.safeParse({
       channelId,
-      content: isEmpty ? "" : JSON.stringify(editor.getJSON()),
-      imageKey: attachment?.key ?? undefined,
+      content: editorContent ? JSON.stringify(editorContent) : "",
+      imageKey: image?.key ?? undefined,
     });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Invalid message.");
       return;
     }
-    sendMessage.mutate(parsed.data);
+
+    const input = parsed.data;
+    drafts.current.set(input, {
+      optimisticId: optimisticMessageId(),
+      editorContent,
+      attachment: image,
+    });
+    // The optimistic message shows this preview now.
+    if (image) ownedPreviews.current.delete(image.previewUrl);
+    commitAttachment(null);
+    editor.chain().clearContent().focus().run();
+    sendMessage.mutate(input);
   }
 
   return (
     <form onSubmit={handleSubmit} className="shrink-0 px-4 pb-4">
-      <div
-        aria-busy={isPending}
-        className="rounded-xl border bg-background shadow-xs transition-colors focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
-      >
-        <ComposerToolbar editor={editor} disabled={isPending} />
+      <div className="rounded-xl border bg-background shadow-xs transition-colors focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+        <ComposerToolbar editor={editor} disabled={false} />
 
         {attachment && (
           <div className="px-3 pt-2">
@@ -270,8 +421,7 @@ export function MessageComposer({
                 variant="secondary"
                 size="icon"
                 aria-label="Remove image"
-                disabled={isPending}
-                onClick={() => setAttachment(null)}
+                onClick={removeAttachment}
                 className="absolute -top-2 -right-2 size-6 rounded-full border shadow-xs"
               >
                 <X aria-hidden />
@@ -297,7 +447,7 @@ export function MessageComposer({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={isPending || isUploading}
+                disabled={isUploading}
                 onClick={() => fileInputRef.current?.click()}
                 className="text-muted-foreground"
               >
@@ -322,11 +472,7 @@ export function MessageComposer({
           />
 
           <Button type="submit" size="sm" disabled={!canSend}>
-            {isPending ? (
-              <Loader2 aria-hidden className="animate-spin" />
-            ) : (
-              <SendHorizontal aria-hidden />
-            )}
+            <SendHorizontal aria-hidden />
             Send
           </Button>
         </div>

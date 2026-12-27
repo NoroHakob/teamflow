@@ -3,8 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { switchWorkspacePath } from "@/lib/routes";
 
 import { ChannelSidebar } from "../_components/channel-sidebar";
+import { CurrentAuthorProvider } from "../_components/current-author";
 import {
   getChannels,
+  getCurrentAuthor,
   getNavUser,
   getSessionWorkspaceId,
   getWorkspaces,
@@ -18,14 +20,15 @@ export default async function WorkspaceIdLayout({
 }: LayoutProps<"/workspace/[workspaceId]">) {
   const { workspaceId } = await params;
 
-  const [sessionWorkspaceId, { workspaces }, user] = await Promise.all([
+  const [sessionWorkspaceId, { workspaces }, user, author] = await Promise.all([
     getSessionWorkspaceId(),
     getWorkspaces(),
     getNavUser(),
+    getCurrentAuthor(),
   ]);
 
   // The parent layout redirects visitors without a session.
-  if (!user) notFound();
+  if (!user || !author) notFound();
 
   const workspace = workspaces.find(({ id }) => id === workspaceId);
 
@@ -41,8 +44,9 @@ export default async function WorkspaceIdLayout({
   // data, so the first render has the list without a loading state.
   const channelList = await getChannels();
 
+  // The composer shows your messages before the server confirms them.
   return (
-    <>
+    <CurrentAuthorProvider author={author}>
       <ChannelSidebar
         workspaceId={workspaceId}
         workspaceName={workspace?.name ?? "Workspace"}
@@ -50,6 +54,6 @@ export default async function WorkspaceIdLayout({
         user={user}
       />
       <main className="flex min-w-0 flex-1 overflow-hidden">{children}</main>
-    </>
+    </CurrentAuthorProvider>
   );
 }

@@ -8,6 +8,7 @@ import type { ChatMessagePage } from "@/lib/schemas/dto";
 import { orpc } from "@/lib/orpc";
 import { Button } from "@/components/ui/button";
 
+import { messageListInput } from "./message-cache";
 import { MessageComposer } from "./message-composer";
 import { MessageList } from "./message-list";
 
@@ -38,7 +39,7 @@ export function ChannelMessages({
     isFetchNextPageError,
   } = useInfiniteQuery(
     orpc.message.list.infiniteOptions({
-      input: (cursor: string | undefined) => ({ channelId, cursor }),
+      input: messageListInput(channelId),
       initialPageParam: undefined,
       getNextPageParam: (last) => last.nextCursor ?? undefined,
       initialData: { pages: [initialPage], pageParams: [undefined] },

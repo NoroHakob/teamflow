@@ -47,6 +47,26 @@ export function toNavUser(user: KindeUser): UserNavProps {
   };
 }
 
+/** The signed-in user as their messages show them (id, name, avatar). */
+export type CurrentAuthor = {
+  id: string;
+  name: string;
+  avatar: string | null;
+};
+
+/**
+ * The signed-in user as message authors are shown, or null without a session.
+ * The same name and picture message.create snapshots; for display only.
+ */
+export const getCurrentAuthor = cache(
+  async (): Promise<CurrentAuthor | null> => {
+    const user = await getKindeServerSession().getUser();
+    if (!user) return null;
+    const { name, picture } = toNavUser(user);
+    return { id: user.id, name, avatar: picture };
+  },
+);
+
 /** The signed-in user for display, or null without a session. */
 export const getNavUser = cache(async () => {
   const user = await getKindeServerSession().getUser();
