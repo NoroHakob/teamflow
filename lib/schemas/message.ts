@@ -8,31 +8,59 @@ import {
 
 export const MESSAGE_MAX_LENGTH = 4000;
 
-export const createMessageSchema = z.object({
-  channelId: z.string().min(1, { error: "Choose a channel first." }),
-  // Serialized TipTap JSON. The output is re-serialized from the validated
-  // document, so nothing the client sent is stored as is.
-  content: z.string({ error: "Message must be text." }).transform((json, ctx) => {
-    const fail = (message: string) => {
-      ctx.addIssue({ code: "custom", message });
-      return z.NEVER;
-    };
+/** Images a message may have; the upload route accepts the same. */
+export const MESSAGE_IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+] as const;
+export const MESSAGE_IMAGE_MAX_SIZE = "4MB";
+export const MESSAGE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
-    const parsed = parseRichText(json);
-    if (!parsed.success) return fail(parsed.error);
+// UploadThing keys are URL-safe; anything else can't be one.
+const imageKeySchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,128}$/, { error: "Image is invalid." });
 
-    // The limits apply to what people read, not to the JSON around it.
-    const { length } = richTextToPlainText(parsed.doc).trim();
-    if (length === 0) return fail("Message can't be empty.");
-    if (length > MESSAGE_MAX_LENGTH) {
-      return fail(
-        `Message must be ${MESSAGE_MAX_LENGTH.toLocaleString("en-US")} characters or fewer.`,
-      );
-    }
+export const createMessageSchema = z
+  .object({
+    channelId: z.string().min(1, { error: "Choose a channel first." }),
+    // Serialized TipTap JSON. The output is re-serialized from the validated
+    // document, so nothing the client sent is stored as is.
+    content: z
+      .string({ error: "Message must be text." })
+      .transform((json, ctx) => {
+        const fail = (message: string) => {
+          ctx.addIssue({ code: "custom", message });
+          return z.NEVER;
+        };
 
-    return JSON.stringify(trimRichText(parsed.doc));
-  }),
-});
+        // No text: allowed with an image, checked below. Stored as "".
+        if (json.trim() === "") return "";
+
+        const parsed = parseRichText(json);
+        if (!parsed.success) return fail(parsed.error);
+
+        // The limits apply to what people read, not to the JSON around it.
+        const { length } = richTextToPlainText(parsed.doc).trim();
+        if (length === 0) return "";
+        if (length > MESSAGE_MAX_LENGTH) {
+          return fail(
+            `Message must be ${MESSAGE_MAX_LENGTH.toLocaleString("en-US")} characters or fewer.`,
+          );
+        }
+
+        return JSON.stringify(trimRichText(parsed.doc));
+      }),
+    /** Key of an image the sender uploaded; the server checks who uploaded it. */
+    imageKey: imageKeySchema.optional(),
+  })
+  // Text, an image or both.
+  .refine(({ content, imageKey }) => content !== "" || imageKey !== undefined, {
+    error: "Message can't be empty.",
+    path: ["content"],
+  });
 
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
 

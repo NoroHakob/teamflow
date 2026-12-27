@@ -38,8 +38,21 @@ model Message {
   authorName   String
   authorEmail  String
   authorAvatar String?
+  /// UploadThing file key of the attached image; the URL is built from it.
+  imageKey     String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@index([channelId, createdAt])
+}
+
+/// An image uploaded through the "messageImage" route. Written by UploadThing's
+/// signed upload-complete callback, so a row means the file was stored and who
+/// uploaded it: message.create only attaches keys the sender uploaded.
+model UploadedImage {
+  /// UploadThing file key.
+  key          String   @id
+  /// Kinde user id of the uploader, from the upload route's middleware.
+  uploadedById String
+  createdAt    DateTime @default(now())
 }

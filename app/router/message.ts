@@ -15,6 +15,7 @@ import { authed, type AuthedUser } from "./base";
 import { isForeignKeyViolation, logDatabaseError } from "./db-errors";
 import { securedMessage, securedRead } from "./middlewares/arcjet";
 import { requireWorkspace } from "./middlewares/workspace";
+import { imageUrlFor, isOwnUploadedImage } from "./uploads";
 
 const chatMessage = {
   id: true,
@@ -23,8 +24,16 @@ const chatMessage = {
   authorName: true,
   authorEmail: true,
   authorAvatar: true,
+  imageKey: true,
   createdAt: true,
 } as const;
+
+type MessageRow = Prisma.MessageGetPayload<{ select: typeof chatMessage }>;
+
+/** The stored row as the DTO: the image key becomes its URL. */
+function toChatMessage({ imageKey, ...message }: MessageRow): ChatMessage {
+  return { ...message, imageUrl: imageUrlFor(imageKey) };
+}
 
 // Same answer for "no such channel" and "another workspace's channel", so ids
 // from other workspaces can't be probed.
@@ -91,7 +100,7 @@ async function findMessagePage(
     select: chatMessage,
   });
 
-  const items = newestFirst.slice(0, limit).reverse();
+  const items = newestFirst.slice(0, limit).reverse().map(toChatMessage);
   return {
     items,
     nextCursor: newestFirst.length > limit ? items[0].id : null,
@@ -125,8 +134,17 @@ export const createMessage = authed
   .output(chatMessageSchema)
   .handler(async ({ input, context }): Promise<ChatMessage> => {
     let found: boolean;
+    let imageAllowed = true;
     try {
       found = await isWorkspaceChannel(input.channelId, context.workspaceId);
+      // Only images this user uploaded through our route. One answer for a
+      // key that doesn't exist and one someone else uploaded.
+      if (found && input.imageKey !== undefined) {
+        imageAllowed = await isOwnUploadedImage(
+          input.imageKey,
+          context.user.id,
+        );
+      }
     } catch (error) {
       logDatabaseError("message.create", error);
       throw new ORPCError("INTERNAL_SERVER_ERROR", {
@@ -134,17 +152,24 @@ export const createMessage = authed
       });
     }
     if (!found) throw channelNotFound();
+    if (!imageAllowed) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Image not found. Please upload it again.",
+      });
+    }
 
     try {
-      return await db.message.create({
+      const message = await db.message.create({
         data: {
           content: input.content,
           channelId: input.channelId,
+          imageKey: input.imageKey ?? null,
           // Author comes from the session, never from client input.
           ...authorSnapshot(context.user),
         },
         select: chatMessage,
       });
+      return toChatMessage(message);
     } catch (error) {
       // The channel was deleted between the check and the insert.
       if (isForeignKeyViolation(error)) throw channelNotFound();

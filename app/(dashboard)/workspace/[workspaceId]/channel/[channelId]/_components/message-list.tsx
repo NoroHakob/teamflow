@@ -63,6 +63,36 @@ function MessageTime({
   );
 }
 
+// A fixed box, so the list doesn't shift while images load: that would break
+// sticking to the bottom and keeping the position when older pages load.
+function MessageImage({
+  url,
+  authorName,
+}: {
+  url: string;
+  authorName: string;
+}) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open image from ${authorName} in a new tab`}
+      className="mt-1 block h-60 w-full max-w-80 overflow-hidden rounded-lg border bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- sizes are
+          unknown and next.config.ts has no remotePatterns for UploadThing. */}
+      <img
+        src={url}
+        alt={`Image from ${authorName}`}
+        loading="lazy"
+        decoding="async"
+        className="size-full object-contain"
+      />
+    </a>
+  );
+}
+
 function startsGroup(message: ChatMessage, previous: ChatMessage | undefined) {
   if (!previous || previous.authorId !== message.authorId) return true;
   const gap = message.createdAt.getTime() - previous.createdAt.getTime();
@@ -76,7 +106,14 @@ function MessageRow({
   message: ChatMessage;
   showHeader: boolean;
 }) {
-  const content = <MessageContent content={message.content} />;
+  const content = (
+    <>
+      {message.content !== "" && <MessageContent content={message.content} />}
+      {message.imageUrl && (
+        <MessageImage url={message.imageUrl} authorName={message.authorName} />
+      )}
+    </>
+  );
 
   if (!showHeader) {
     return (

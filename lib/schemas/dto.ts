@@ -40,13 +40,15 @@ export type ChannelList = z.infer<typeof channelListSchema>;
 
 export const chatMessageSchema = z.strictObject({
   id: z.string(),
-  /** Serialized TipTap JSON; plain text in messages from before the editor. */
+  /** Serialized TipTap JSON; plain text in messages from before the editor; empty with only an image. */
   content: z.string(),
   authorId: z.string(),
   authorName: z.string(),
   /** Empty when the author had no email, so not z.email(). */
   authorEmail: z.string(),
   authorAvatar: z.string().nullable(),
+  /** Built on the server from the stored UploadThing key; never client input. */
+  imageUrl: z.string().nullable(),
   createdAt: z.date(),
 });
 
