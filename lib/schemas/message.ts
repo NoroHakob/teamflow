@@ -23,36 +23,38 @@ const imageKeySchema = z
   .string()
   .regex(/^[A-Za-z0-9_-]{1,128}$/, { error: "Image is invalid." });
 
+// Serialized TipTap JSON. The output is re-serialized from the validated
+// document, so nothing the client sent is stored as is.
+const messageContentSchema = z
+  .string({ error: "Message must be text." })
+  .transform((json, ctx) => {
+    const fail = (message: string) => {
+      ctx.addIssue({ code: "custom", message });
+      return z.NEVER;
+    };
+
+    // No text: allowed with an image, checked by the callers. Stored as "".
+    if (json.trim() === "") return "";
+
+    const parsed = parseRichText(json);
+    if (!parsed.success) return fail(parsed.error);
+
+    // The limits apply to what people read, not to the JSON around it.
+    const { length } = richTextToPlainText(parsed.doc).trim();
+    if (length === 0) return "";
+    if (length > MESSAGE_MAX_LENGTH) {
+      return fail(
+        `Message must be ${MESSAGE_MAX_LENGTH.toLocaleString("en-US")} characters or fewer.`,
+      );
+    }
+
+    return JSON.stringify(trimRichText(parsed.doc));
+  });
+
 export const createMessageSchema = z
   .object({
     channelId: z.string().min(1, { error: "Choose a channel first." }),
-    // Serialized TipTap JSON. The output is re-serialized from the validated
-    // document, so nothing the client sent is stored as is.
-    content: z
-      .string({ error: "Message must be text." })
-      .transform((json, ctx) => {
-        const fail = (message: string) => {
-          ctx.addIssue({ code: "custom", message });
-          return z.NEVER;
-        };
-
-        // No text: allowed with an image, checked below. Stored as "".
-        if (json.trim() === "") return "";
-
-        const parsed = parseRichText(json);
-        if (!parsed.success) return fail(parsed.error);
-
-        // The limits apply to what people read, not to the JSON around it.
-        const { length } = richTextToPlainText(parsed.doc).trim();
-        if (length === 0) return "";
-        if (length > MESSAGE_MAX_LENGTH) {
-          return fail(
-            `Message must be ${MESSAGE_MAX_LENGTH.toLocaleString("en-US")} characters or fewer.`,
-          );
-        }
-
-        return JSON.stringify(trimRichText(parsed.doc));
-      }),
+    content: messageContentSchema,
     /** Key of an image the sender uploaded; the server checks who uploaded it. */
     imageKey: imageKeySchema.optional(),
   })
@@ -63,6 +65,13 @@ export const createMessageSchema = z
   });
 
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
+
+// Content may be "" only if the message has an image, which only the server
+// knows for sure: message.update checks that. The image can't be edited.
+export const updateMessageSchema = z.object({
+  messageId: z.string().min(1),
+  content: messageContentSchema,
+});
 
 export const listMessagesSchema = z.object({
   channelId: z.string().min(1),

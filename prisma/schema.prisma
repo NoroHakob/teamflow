@@ -27,11 +27,11 @@ model Channel {
 }
 
 model Message {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   /// Serialized TipTap JSON; plain text in messages from before the editor.
   content      String
   channelId    String
-  channel      Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channel      Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
   /// Kinde user id of the author.
   authorId     String
   // Snapshot of the author at send time: Kinde users are not in our database.
@@ -40,8 +40,10 @@ model Message {
   authorAvatar String?
   /// UploadThing file key of the attached image; the URL is built from it.
   imageKey     String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  /// When the author last edited the content; null if never.
+  editedAt     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([channelId, createdAt])
 }

@@ -27,3 +27,8 @@ export function isUniqueViolation(error: unknown) {
 export function isForeignKeyViolation(error: unknown) {
   return hasPrismaCode(error, "P2003");
 }
+
+/** P2025: the row to update doesn't exist (any more). */
+export function isRecordNotFound(error: unknown) {
+  return hasPrismaCode(error, "P2025");
+}

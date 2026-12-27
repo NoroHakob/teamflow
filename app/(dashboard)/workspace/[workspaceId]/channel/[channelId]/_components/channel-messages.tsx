@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 
-import type { ChatMessagePage } from "@/lib/schemas/dto";
+import type { ChatMessage, ChatMessagePage } from "@/lib/schemas/dto";
 import { orpc } from "@/lib/orpc";
 import { Button } from "@/components/ui/button";
 
@@ -17,6 +17,10 @@ const STICK_THRESHOLD_PX = 80;
 
 /** Start loading older messages this far before the top comes into view. */
 const LOAD_OLDER_MARGIN = "200px 0px 0px 0px";
+
+function hasSameIds(a: ChatMessage[], b: ChatMessage[]) {
+  return a.length === b.length && a.every(({ id }, i) => id === b[i].id);
+}
 
 export function ChannelMessages({
   channelId,
@@ -62,8 +66,9 @@ export function ChannelMessages({
   // older messages isn't interrupted. Starts true: open at the newest message.
   const stickToBottom = useRef(true);
   // The list as last laid out, to see how much the next render adds above.
-  const before = useRef<{ scrollHeight: number; lastMessageId?: string }>({
+  const before = useRef<{ scrollHeight: number; messages: ChatMessage[] }>({
     scrollHeight: 0,
+    messages: [],
   });
   // Set by the first layout effect, once the list is scrolled to the bottom.
   const isPositioned = useRef(false);
@@ -104,11 +109,14 @@ export function ChannelMessages({
 
     if (stickToBottom.current) {
       el.scrollTop = el.scrollHeight;
-    } else {
+    } else if (!hasSameIds(before.current.messages, messages)) {
       // Keep the visible messages in place when the height above them changes:
       // an older page was added, or a refetch shifted the loaded window. New
       // messages below don't move anything, so their height is left out.
-      const { scrollHeight, lastMessageId } = before.current;
+      // With the same messages as before, one was edited in place: nothing was
+      // added above, so there is nothing to make up for.
+      const { scrollHeight, messages: oldMessages } = before.current;
+      const lastMessageId = oldMessages.at(-1)?.id;
       const rows = listRef.current?.children;
       const oldLast =
         rows?.[messages.findIndex(({ id }) => id === lastMessageId)];
@@ -123,7 +131,7 @@ export function ChannelMessages({
 
     before.current = {
       scrollHeight: el.scrollHeight,
-      lastMessageId: messages.at(-1)?.id,
+      messages,
     };
     isPositioned.current = true;
   }, [messages]);
@@ -214,6 +222,7 @@ export function ChannelMessages({
         )}
         <MessageList
           messages={messages}
+          channelId={channelId}
           channelName={channelName}
           listRef={listRef}
         />

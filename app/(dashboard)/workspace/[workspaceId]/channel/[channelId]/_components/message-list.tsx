@@ -1,15 +1,24 @@
 "use client";
 
-import { useSyncExternalStore, type Ref } from "react";
-import { MessagesSquare } from "lucide-react";
+import { useRef, useSyncExternalStore, type Ref } from "react";
+import { MessagesSquare, Pencil } from "lucide-react";
 
 import type { ChatMessage } from "@/lib/schemas/dto";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+import { useCurrentAuthor } from "../../../../_components/current-author";
 import { initialsFor } from "../../../../_components/user-nav";
 import { isOptimisticMessage } from "./message-cache";
 import { MessageContent } from "./message-content";
+import { MessageEditor } from "./message-editor";
+import { useMessageEditing } from "./use-message-editing";
 
 /** Messages from one author this close together share a single header. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -95,6 +104,33 @@ function MessageImage({
   );
 }
 
+function EditedLabel({ date }: { date: Date }) {
+  return (
+    <Tooltip>
+      {/* A button, so the tooltip can also be opened with the keyboard. */}
+      <TooltipTrigger
+        type="button"
+        className="block w-fit cursor-default rounded-sm text-xs text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        (edited)
+      </TooltipTrigger>
+      {/* Only rendered while open, so never on the server. */}
+      <TooltipContent>Edited {fullTime.format(date)}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** What a row needs to let the author edit its message. */
+type RowEditing = {
+  /** Set while the row is in edit mode. */
+  editor: { initialContent: string; autoFocus: boolean } | null;
+  /** An edit is being saved: it can't be edited again until that settles. */
+  isSaving: boolean;
+  onStart: () => void;
+  onCancel: () => void;
+  onSave: (content: string) => void;
+};
+
 function startsGroup(message: ChatMessage, previous: ChatMessage | undefined) {
   if (!previous || previous.authorId !== message.authorId) return true;
   const gap = message.createdAt.getTime() - previous.createdAt.getTime();
@@ -104,14 +140,75 @@ function startsGroup(message: ChatMessage, previous: ChatMessage | undefined) {
 function MessageRow({
   message,
   showHeader,
+  editing,
 }: {
   message: ChatMessage;
   showHeader: boolean;
+  /** Null for messages this user can't edit. */
+  editing: RowEditing | null;
 }) {
   const isSending = isOptimisticMessage(message);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+
+  // The editor takes the focus with it when it closes; the button is back
+  // once the row has rendered.
+  function focusEditButton() {
+    requestAnimationFrame(() =>
+      editButtonRef.current?.focus({ preventScroll: true }),
+    );
+  }
+
+  const actions = editing && !editing.editor && (
+    // Clicks pass through while it's invisible: it overlaps the row above.
+    // Touch screens can't hover, so it's always shown there.
+    <div className="pointer-events-none absolute -top-3 right-4 z-10 rounded-md border bg-background opacity-0 shadow-xs group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            ref={editButtonRef}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Edit message"
+            // Not `disabled`, which would drop the keyboard focus.
+            aria-disabled={editing.isSaving}
+            onClick={() => {
+              if (!editing.isSaving) editing.onStart();
+            }}
+            className="text-muted-foreground aria-disabled:opacity-50"
+          >
+            <Pencil aria-hidden />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Edit message</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+
   const content = (
     <>
-      {message.content !== "" && <MessageContent content={message.content} />}
+      {editing?.editor ? (
+        <MessageEditor
+          message={message}
+          initialContent={editing.editor.initialContent}
+          autoFocus={editing.editor.autoFocus}
+          onCancel={() => {
+            editing.onCancel();
+            focusEditButton();
+          }}
+          onSave={(newContent) => {
+            editing.onSave(newContent);
+            focusEditButton();
+          }}
+        />
+      ) : (
+        <>
+          {message.content !== "" && (
+            <MessageContent content={message.content} />
+          )}
+          {message.editedAt && <EditedLabel date={message.editedAt} />}
+        </>
+      )}
       {message.imageUrl && (
         <MessageImage url={message.imageUrl} authorName={message.authorName} />
       )}
@@ -125,7 +222,7 @@ function MessageRow({
     return (
       <li
         className={cn(
-          "group flex gap-3 rounded-md px-4 py-0.5 hover:bg-muted/50",
+          "group relative flex gap-3 rounded-md px-4 py-0.5 hover:bg-muted/50",
           isSending && "opacity-60",
         )}
       >
@@ -141,6 +238,7 @@ function MessageRow({
           <span className="sr-only">{message.authorName}: </span>
           {content}
         </div>
+        {actions}
       </li>
     );
   }
@@ -148,7 +246,7 @@ function MessageRow({
   return (
     <li
       className={cn(
-        "group mt-3 flex gap-3 rounded-md px-4 py-1 first:mt-0 hover:bg-muted/50",
+        "group relative mt-3 flex gap-3 rounded-md px-4 py-1 first:mt-0 hover:bg-muted/50",
         isSending && "opacity-60",
       )}
     >
@@ -180,21 +278,48 @@ function MessageRow({
         </div>
         {content}
       </div>
+      {actions}
     </li>
   );
 }
 
 export function MessageList({
   messages,
+  channelId,
   channelName,
   listRef,
 }: {
   /** Oldest first. */
   messages: ChatMessage[];
+  channelId: string;
   channelName: string;
   /** The list element; its children are the messages' rows, in order. */
   listRef?: Ref<HTMLOListElement>;
 }) {
+  const author = useCurrentAuthor();
+  const edits = useMessageEditing(channelId);
+
+  // Which messages get the button; the server checks the author again.
+  function editingFor(message: ChatMessage): RowEditing | null {
+    if (message.authorId !== author.id || isOptimisticMessage(message)) {
+      return null;
+    }
+    const { id } = message;
+    return {
+      editor:
+        edits.editing?.messageId === id
+          ? {
+              initialContent: edits.failedDrafts[id] ?? message.content,
+              autoFocus: edits.editing.autoFocus,
+            }
+          : null,
+      isSaving: edits.isSaving(id),
+      onStart: () => edits.start(id),
+      onCancel: () => edits.cancel(id),
+      onSave: (content) => edits.save(id, content),
+    };
+  }
+
   if (messages.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
@@ -218,6 +343,7 @@ export function MessageList({
           key={message.id}
           message={message}
           showHeader={startsGroup(message, messages[index - 1])}
+          editing={editingFor(message)}
         />
       ))}
     </ol>

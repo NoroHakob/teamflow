@@ -9,10 +9,18 @@ import {
   type ChatMessage,
   type ChatMessagePage,
 } from "@/lib/schemas/dto";
-import { createMessageSchema, listMessagesSchema } from "@/lib/schemas/message";
+import {
+  createMessageSchema,
+  listMessagesSchema,
+  updateMessageSchema,
+} from "@/lib/schemas/message";
 
 import { authed, type AuthedUser } from "./base";
-import { isForeignKeyViolation, logDatabaseError } from "./db-errors";
+import {
+  isForeignKeyViolation,
+  isRecordNotFound,
+  logDatabaseError,
+} from "./db-errors";
 import { securedMessage, securedRead } from "./middlewares/arcjet";
 import { requireWorkspace } from "./middlewares/workspace";
 import { imageUrlFor, isOwnUploadedImage } from "./uploads";
@@ -25,6 +33,7 @@ const chatMessage = {
   authorEmail: true,
   authorAvatar: true,
   imageKey: true,
+  editedAt: true,
   createdAt: true,
 } as const;
 
@@ -39,6 +48,11 @@ function toChatMessage({ imageKey, ...message }: MessageRow): ChatMessage {
 // from other workspaces can't be probed.
 function channelNotFound() {
   return new ORPCError("NOT_FOUND", { message: "Channel not found." });
+}
+
+// Likewise for messages: missing and another workspace's look the same.
+function messageNotFound() {
+  return new ORPCError("NOT_FOUND", { message: "Message not found." });
 }
 
 /** Whether the channel exists and belongs to the session's workspace. */
@@ -180,7 +194,61 @@ export const createMessage = authed
     }
   });
 
+export const updateMessage = authed
+  .use(securedMessage)
+  .use(requireWorkspace)
+  .input(updateMessageSchema)
+  .output(chatMessageSchema)
+  .handler(async ({ input, context }): Promise<ChatMessage> => {
+    const updateFailed = (error: unknown) => {
+      logDatabaseError("message.update", error);
+      return new ORPCError("INTERNAL_SERVER_ERROR", {
+        message: "Could not save the message. Please try again later.",
+      });
+    };
+
+    let existing: { authorId: string; imageKey: string | null } | null;
+    try {
+      existing = await db.message.findFirst({
+        where: {
+          id: input.messageId,
+          channel: { workspaceId: context.workspaceId },
+        },
+        select: { authorId: true, imageKey: true },
+      });
+    } catch (error) {
+      throw updateFailed(error);
+    }
+
+    if (!existing) throw messageNotFound();
+    if (existing.authorId !== context.user.id) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "You can only edit your own messages.",
+      });
+    }
+    // Same rule as message.create: text, an image or both.
+    if (input.content === "" && existing.imageKey === null) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Message can't be empty.",
+      });
+    }
+
+    try {
+      const message = await db.message.update({
+        where: { id: input.messageId },
+        data: { content: input.content, editedAt: new Date() },
+        select: chatMessage,
+      });
+      return toChatMessage(message);
+    } catch (error) {
+      // The message was deleted between the check and the update.
+      if (isRecordNotFound(error)) throw messageNotFound();
+      throw updateFailed(error);
+    }
+  });
+
 export const messageRouter = {
   list: listMessages,
   create: createMessage,
+  update: updateMessage,
 };

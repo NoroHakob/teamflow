@@ -10,7 +10,6 @@ import {
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Placeholder } from "@tiptap/extensions";
-import type { EditorView } from "@tiptap/pm/view";
 import {
   EditorContent,
   useEditor,
@@ -44,11 +43,13 @@ import { ComposerToolbar } from "./composer-toolbar";
 import {
   messageListKey,
   optimisticMessageId,
+  wasNotSaved,
   withMessageAppended,
   withMessageRemoved,
   withMessageReplaced,
   type MessageListData,
 } from "./message-cache";
+import { submitOnEnter } from "./submit-on-enter";
 
 /** The image picked for the next message. */
 type Attachment = {
@@ -70,28 +71,6 @@ function uploadErrorMessage(error: { code: string; message: string }) {
   return "Could not upload the image. Please try again.";
 }
 
-function isInListItem({ state }: EditorView) {
-  const { $from } = state.selection;
-  for (let depth = $from.depth; depth > 0; depth--) {
-    if ($from.node(depth).type.name === "listItem") return true;
-  }
-  return false;
-}
-
-// Runs before TipTap's own key bindings; returning false leaves the key to them.
-function handleKeyDown(view: EditorView, event: KeyboardEvent) {
-  // Enter that confirms an IME composition (e.g. Japanese input) must not send.
-  if (event.key !== "Enter" || event.isComposing) return false;
-
-  // Mod+Enter always sends. Otherwise Shift+Enter is a line break, and Enter in
-  // a list adds an item (or leaves the list from an empty one).
-  const isMod = event.ctrlKey || event.metaKey;
-  if (!isMod && (event.shiftKey || isInListItem(view))) return false;
-
-  view.dom.closest("form")?.requestSubmit();
-  return true;
-}
-
 /** What a send needs besides its input: to show it now and to undo it. */
 type Draft = {
   optimisticId: string;
@@ -107,16 +86,6 @@ type SendContext = {
   previous: MessageListData | undefined;
   optimistic: MessageListData | undefined;
 };
-
-// These errors mean the message wasn't saved. Anything else (a network error,
-// a 500) leaves it unknown, so the list is refetched after the rollback.
-const NOT_SAVED_CODES = new Set([
-  "BAD_REQUEST",
-  "UNAUTHORIZED",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "TOO_MANY_REQUESTS",
-]);
 
 /** Kept long enough for the saved message to render in its place. */
 const PREVIEW_RELEASE_DELAY_MS = 1000;
@@ -231,7 +200,7 @@ export function MessageComposer({
         "aria-multiline": "true",
         class: "min-h-10 px-3 py-2 outline-none",
       },
-      handleKeyDown,
+      handleKeyDown: submitOnEnter,
     },
   });
 
@@ -286,6 +255,7 @@ export function MessageComposer({
           authorEmail: "",
           authorAvatar: author.avatar,
           imageUrl: draft?.attachment?.previewUrl ?? null,
+          editedAt: null,
           createdAt: new Date(),
         });
         onSent?.();
@@ -325,9 +295,7 @@ export function MessageComposer({
         const draft = drafts.current.get(input);
         if (draft) restoreDraft(draft);
 
-        const notSaved =
-          error instanceof ORPCError && NOT_SAVED_CODES.has(error.code);
-        if (!notSaved) void queryClient.invalidateQueries({ queryKey });
+        if (!wasNotSaved(error)) void queryClient.invalidateQueries({ queryKey });
 
         // ORPCError messages are written for users (rate limit, not found…);
         // anything else gets a generic message.

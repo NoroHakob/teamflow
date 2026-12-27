@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import type { InfiniteData } from "@tanstack/react-query";
 
 import { orpc } from "@/lib/orpc";
@@ -33,8 +34,56 @@ export function messageListKey(channelId: string) {
   });
 }
 
+// These errors mean the message wasn't saved. Anything else (a network error,
+// a 500) leaves it unknown, so the list is refetched after the rollback.
+const NOT_SAVED_CODES = new Set([
+  "BAD_REQUEST",
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "TOO_MANY_REQUESTS",
+]);
+
+/** Whether the server certainly rejected a message.create or message.update. */
+export function wasNotSaved(error: unknown) {
+  return error instanceof ORPCError && NOT_SAVED_CODES.has(error.code);
+}
+
 function hasMessage(page: ChatMessagePage, id: string) {
   return page.items.some((item) => item.id === id);
+}
+
+export function findMessage(data: MessageListData | undefined, id: string) {
+  return data?.pages.flatMap(({ items }) => items).find((m) => m.id === id);
+}
+
+/** Puts `replacement` in the place of the message with this id. */
+function replaceInPlace(
+  data: MessageListData,
+  id: string,
+  replacement: ChatMessage,
+): MessageListData {
+  return {
+    ...data,
+    pages: data.pages.map((page) =>
+      hasMessage(page, id)
+        ? {
+            ...page,
+            items: page.items.map((item) =>
+              item.id === id ? replacement : item,
+            ),
+          }
+        : page,
+    ),
+  };
+}
+
+/** Swaps in a new version of a message; does nothing if it isn't loaded. */
+export function withMessageUpdated(
+  data: MessageListData | undefined,
+  message: ChatMessage,
+): MessageListData | undefined {
+  return data && replaceInPlace(data, message.id, message);
 }
 
 /** Adds a message at the bottom of the list, i.e. the end of the newest page. */
@@ -83,17 +132,5 @@ export function withMessageReplaced(
   if (!data.pages.some((page) => hasMessage(page, temporaryId))) {
     return withMessageAppended(data, saved);
   }
-  return {
-    ...data,
-    pages: data.pages.map((page) =>
-      hasMessage(page, temporaryId)
-        ? {
-            ...page,
-            items: page.items.map((item) =>
-              item.id === temporaryId ? saved : item,
-            ),
-          }
-        : page,
-    ),
-  };
+  return replaceInPlace(data, temporaryId, saved);
 }

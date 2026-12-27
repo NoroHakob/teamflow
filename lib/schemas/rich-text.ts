@@ -133,6 +133,22 @@ export function parseRichText(json: string): ParseResult {
     : { success: false, error: "Message contains unsupported content." };
 }
 
+/**
+ * Stored message content as a document, to edit it. Messages from before the
+ * rich text editor are plain text: each line becomes a paragraph.
+ */
+export function toRichTextDoc(content: string): RichTextDoc {
+  const parsed = parseRichText(content);
+  if (parsed.success) return parsed.doc;
+  return {
+    type: "doc",
+    content: content.split(/\r?\n/).map((line) => ({
+      type: "paragraph",
+      ...(line !== "" && { content: [{ type: "text", text: line }] }),
+    })),
+  };
+}
+
 function nodeText(node: BlockNode | ListItemNode | InlineNode): string {
   switch (node.type) {
     case "text":

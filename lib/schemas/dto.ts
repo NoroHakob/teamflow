@@ -49,6 +49,8 @@ export const chatMessageSchema = z.strictObject({
   authorAvatar: z.string().nullable(),
   /** Built on the server from the stored UploadThing key; never client input. */
   imageUrl: z.string().nullable(),
+  /** When the author last edited the content; null if never. */
+  editedAt: z.date().nullable(),
   createdAt: z.date(),
 });
 
