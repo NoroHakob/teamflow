@@ -35,3 +35,8 @@ export const writeProtection = base.withRule(
 export const messageProtection = base.withRule(
   slidingWindow({ mode: "LIVE", interval: "1m", max: 30 }),
 );
+
+/** Shield, bot detection and an hourly limit, for inviting people. */
+export const inviteProtection = base.withRule(
+  slidingWindow({ mode: "LIVE", interval: "1h", max: 10 }),
+);

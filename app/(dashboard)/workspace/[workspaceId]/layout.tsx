@@ -7,7 +7,7 @@ import { CurrentAuthorProvider } from "../_components/current-author";
 import {
   getChannels,
   getCurrentAuthor,
-  getNavUser,
+  getMembers,
   getSessionWorkspaceId,
   getWorkspaces,
 } from "../_lib/queries";
@@ -20,15 +20,14 @@ export default async function WorkspaceIdLayout({
 }: LayoutProps<"/workspace/[workspaceId]">) {
   const { workspaceId } = await params;
 
-  const [sessionWorkspaceId, { workspaces }, user, author] = await Promise.all([
+  const [sessionWorkspaceId, { workspaces }, author] = await Promise.all([
     getSessionWorkspaceId(),
     getWorkspaces(),
-    getNavUser(),
     getCurrentAuthor(),
   ]);
 
   // The parent layout redirects visitors without a session.
-  if (!user || !author) notFound();
+  if (!author) notFound();
 
   const workspace = workspaces.find(({ id }) => id === workspaceId);
 
@@ -40,9 +39,12 @@ export default async function WorkspaceIdLayout({
     notFound();
   }
 
-  // Rendered on the server, then handed to the sidebar's query as its initial
-  // data, so the first render has the list without a loading state.
-  const channelList = await getChannels();
+  // Rendered on the server, then handed to the sidebar's queries as their
+  // initial data, so the first render has the lists without a loading state.
+  const [channelList, memberList] = await Promise.all([
+    getChannels(),
+    getMembers(),
+  ]);
 
   // The composer shows your messages before the server confirms them.
   return (
@@ -51,7 +53,7 @@ export default async function WorkspaceIdLayout({
         workspaceId={workspaceId}
         workspaceName={workspace?.name ?? "Workspace"}
         initialChannels={channelList}
-        user={user}
+        initialMembers={memberList}
       />
       <main className="flex min-w-0 flex-1 overflow-hidden">{children}</main>
     </CurrentAuthorProvider>

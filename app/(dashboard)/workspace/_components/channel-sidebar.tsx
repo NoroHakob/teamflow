@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Hash } from "lucide-react";
 
-import type { ChannelList } from "@/lib/schemas/dto";
+import type { ChannelList, Member, MemberList } from "@/lib/schemas/dto";
 import { orpc } from "@/lib/orpc";
 import { channelPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/collapsible";
 
 import { CreateChannelDialog } from "./create-channel-dialog";
-import { initialsFor, type UserNavProps } from "./user-nav";
+import { InviteMemberDialog } from "./invite-member-dialog";
+import { initialsFor } from "./user-nav";
 
 function SidebarSection({
   label,
@@ -49,17 +50,44 @@ function SidebarSection({
   );
 }
 
+function MemberItem({ member }: { member: Member }) {
+  return (
+    <li className="flex items-center gap-2 px-2 py-1">
+      <Avatar className="rounded-lg after:rounded-lg">
+        {member.picture && (
+          <AvatarImage src={member.picture} alt="" className="rounded-lg" />
+        )}
+        <AvatarFallback
+          aria-hidden
+          className="rounded-lg bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+        >
+          {initialsFor(member.name)}
+        </AvatarFallback>
+      </Avatar>
+      <div className="grid min-w-0 flex-1 leading-tight">
+        <span className="truncate text-sm font-medium">{member.name}</span>
+        {member.email && (
+          <span className="truncate text-xs text-muted-foreground">
+            {member.email}
+          </span>
+        )}
+      </div>
+    </li>
+  );
+}
+
 export function ChannelSidebar({
   workspaceId,
   workspaceName,
   initialChannels,
-  user,
+  initialMembers,
 }: {
   workspaceId: string;
   workspaceName: string;
   /** Fetched by the server layout; seeds the query so there's no loading state. */
   initialChannels: ChannelList;
-  user: UserNavProps;
+  /** Same for the members; null if the server could not load them. */
+  initialMembers: MemberList | null;
 }) {
   // channel.list always answers for the session's workspace and takes no
   // input. workspaceId in the key gives each workspace its own cache entry, so
@@ -75,6 +103,18 @@ export function ChannelSidebar({
   // answers for that workspace: keep this page's list until it navigates.
   const channels =
     data?.workspaceId === workspaceId ? data.channels : initialChannels.channels;
+
+  // Same pattern as the channels. Without initial data it loads in the browser.
+  const membersQuery = useQuery(
+    orpc.member.list.queryOptions({
+      queryKey: [...orpc.member.list.queryKey(), workspaceId],
+      initialData: initialMembers ?? undefined,
+    }),
+  );
+  const members =
+    membersQuery.data?.workspaceId === workspaceId
+      ? membersQuery.data.members
+      : initialMembers?.members;
 
   // Undefined outside a channel route (e.g. while redirecting to the first one).
   const { channelId } = useParams<{ channelId?: string }>();
@@ -118,33 +158,18 @@ export function ChannelSidebar({
           })}
         </SidebarSection>
 
-        <SidebarSection label="Members">
-          {/* TODO: list every workspace member, not just the current user. */}
-          <li className="flex items-center gap-2 px-2 py-1">
-            <Avatar className="rounded-lg after:rounded-lg">
-              {user.picture && (
-                <AvatarImage
-                  src={user.picture}
-                  alt=""
-                  className="rounded-lg"
-                />
-              )}
-              <AvatarFallback
-                aria-hidden
-                className="rounded-lg bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-              >
-                {initialsFor(user.name)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="grid min-w-0 flex-1 leading-tight">
-              <span className="truncate text-sm font-medium">{user.name}</span>
-              {user.email && (
-                <span className="truncate text-xs text-muted-foreground">
-                  {user.email}
-                </span>
-              )}
-            </div>
-          </li>
+        <SidebarSection label="Members" action={<InviteMemberDialog />}>
+          {members ? (
+            members.map((member) => (
+              <MemberItem key={member.id} member={member} />
+            ))
+          ) : (
+            <li className="px-2 py-1 text-sm text-muted-foreground">
+              {membersQuery.isError
+                ? "Could not load members."
+                : "Loading members…"}
+            </li>
+          )}
         </SidebarSection>
       </div>
     </aside>

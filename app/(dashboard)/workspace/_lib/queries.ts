@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
+import { ORPCError } from "@orpc/client";
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 
 // Must come before lib/orpc so `client` is the in-process server client.
@@ -18,6 +19,20 @@ export const getWorkspaces = cache(() => client.workspace.list());
 /** Channels of the session's current workspace (creates "general" if none). */
 export const getChannels = cache(() => client.channel.list());
 
+/**
+ * Members of the session's current workspace, or null if they can't be loaded
+ * (the procedure logs why). They come from Kinde's API, and a failure there
+ * must not take the channels down with it: the sidebar retries in the browser.
+ */
+export const getMembers = cache(async () => {
+  try {
+    return await client.member.list();
+  } catch (error) {
+    if (error instanceof ORPCError) return null;
+    throw error;
+  }
+});
+
 /** Newest page of messages of a channel in the session's workspace. */
 export const getMessages = cache((channelId: string) =>
   client.message.list({ channelId }),
@@ -33,7 +48,7 @@ type KindeUser = NonNullable<
   Awaited<ReturnType<ReturnType<typeof getKindeServerSession>["getUser"]>>
 >;
 
-/** What the rail's UserNav and the members list show for a Kinde user. */
+/** What the rail's UserNav shows for a Kinde user. */
 export function toNavUser(user: KindeUser): UserNavProps {
   const email = user.email ?? "";
   const fullName = [user.given_name, user.family_name]
@@ -66,9 +81,3 @@ export const getCurrentAuthor = cache(
     return { id: user.id, name, avatar: picture };
   },
 );
-
-/** The signed-in user for display, or null without a session. */
-export const getNavUser = cache(async () => {
-  const user = await getKindeServerSession().getUser();
-  return user ? toNavUser(user) : null;
-});

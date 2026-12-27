@@ -62,3 +62,22 @@ export const chatMessagePageSchema = z.strictObject({
 });
 
 export type ChatMessagePage = z.infer<typeof chatMessagePageSchema>;
+
+export const memberSchema = z.strictObject({
+  /** Kinde user id. */
+  id: z.string(),
+  name: z.string(),
+  /** Empty when the user has no email in Kinde, so not z.email(). */
+  email: z.string(),
+  picture: z.string().nullable(),
+});
+
+export type Member = z.infer<typeof memberSchema>;
+
+export const memberListSchema = z.strictObject({
+  /** The session's current workspace (Kinde org code) these members belong to. */
+  workspaceId: z.string(),
+  members: z.array(memberSchema),
+});
+
+export type MemberList = z.infer<typeof memberListSchema>;

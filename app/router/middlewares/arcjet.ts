@@ -2,6 +2,7 @@ import { request } from "@arcjet/next";
 import { ORPCError } from "@orpc/server";
 
 import {
+  inviteProtection,
   messageProtection,
   readProtection,
   writeProtection,
@@ -61,3 +62,6 @@ export const securedWrite = protectWith("securedWrite", writeProtection);
 
 /** Shield, bot detection and the chat limit (30/min): for sending messages. */
 export const securedMessage = protectWith("securedMessage", messageProtection);
+
+/** Shield, bot detection and the invite limit (10/hour): for inviting members. */
+export const securedInvite = protectWith("securedInvite", inviteProtection);

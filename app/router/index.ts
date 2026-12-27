@@ -1,4 +1,5 @@
 import { channelRouter } from "./channel";
+import { memberRouter } from "./member";
 import { messageRouter } from "./message";
 import { workspaceRouter } from "./workspace";
 
@@ -7,6 +8,7 @@ import { workspaceRouter } from "./workspace";
 export const router = {
   workspace: workspaceRouter,
   channel: channelRouter,
+  member: memberRouter,
   message: messageRouter,
 };
 
