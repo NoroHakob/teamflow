@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useSyncExternalStore, type Ref } from "react";
-import { MessagesSquare, Pencil } from "lucide-react";
+import { MessageSquare, MessagesSquare, Pencil } from "lucide-react";
 
 import type { ChatMessage } from "@/lib/schemas/dto";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -131,6 +131,11 @@ type RowEditing = {
   onSave: (content: string) => void;
 };
 
+/** "1 reply", "2 replies". */
+export function replyCountLabel(count: number) {
+  return `${count} ${count === 1 ? "reply" : "replies"}`;
+}
+
 function startsGroup(message: ChatMessage, previous: ChatMessage | undefined) {
   if (!previous || previous.authorId !== message.authorId) return true;
   const gap = message.createdAt.getTime() - previous.createdAt.getTime();
@@ -141,11 +146,14 @@ function MessageRow({
   message,
   showHeader,
   editing,
+  onOpenThread,
 }: {
   message: ChatMessage;
   showHeader: boolean;
   /** Null for messages this user can't edit. */
   editing: RowEditing | null;
+  /** Null for messages without a thread: replies and unsent ones. */
+  onOpenThread: (() => void) | null;
 }) {
   const isSending = isOptimisticMessage(message);
   const editButtonRef = useRef<HTMLButtonElement>(null);
@@ -158,30 +166,49 @@ function MessageRow({
     );
   }
 
-  const actions = editing && !editing.editor && (
+  const actions = !editing?.editor && (editing || onOpenThread) && (
     // Clicks pass through while it's invisible: it overlaps the row above.
     // Touch screens can't hover, so it's always shown there.
-    <div className="pointer-events-none absolute -top-3 right-4 z-10 rounded-md border bg-background opacity-0 shadow-xs group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            ref={editButtonRef}
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Edit message"
-            // Not `disabled`, which would drop the keyboard focus.
-            aria-disabled={editing.isSaving}
-            onClick={() => {
-              if (!editing.isSaving) editing.onStart();
-            }}
-            className="text-muted-foreground aria-disabled:opacity-50"
-          >
-            <Pencil aria-hidden />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Edit message</TooltipContent>
-      </Tooltip>
+    <div className="pointer-events-none absolute -top-3 right-4 z-10 flex rounded-md border bg-background opacity-0 shadow-xs group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+      {onOpenThread && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Reply in thread"
+              onClick={onOpenThread}
+              className="text-muted-foreground"
+            >
+              <MessageSquare aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Reply in thread</TooltipContent>
+        </Tooltip>
+      )}
+      {editing && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              ref={editButtonRef}
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Edit message"
+              // Not `disabled`, which would drop the keyboard focus.
+              aria-disabled={editing.isSaving}
+              onClick={() => {
+                if (!editing.isSaving) editing.onStart();
+              }}
+              className="text-muted-foreground aria-disabled:opacity-50"
+            >
+              <Pencil aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Edit message</TooltipContent>
+        </Tooltip>
+      )}
     </div>
   );
 
@@ -214,6 +241,17 @@ function MessageRow({
       )}
       {isSending && (
         <span className="text-xs text-muted-foreground">Sending…</span>
+      )}
+      {onOpenThread && message.replyCount > 0 && (
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          onClick={onOpenThread}
+          className="flex px-0"
+        >
+          {replyCountLabel(message.replyCount)}
+        </Button>
       )}
     </>
   );
@@ -287,17 +325,26 @@ export function MessageList({
   messages,
   channelId,
   channelName,
+  threadId,
+  label = `Messages in #${channelName}`,
+  onOpenThread,
   listRef,
 }: {
   /** Oldest first. */
   messages: ChatMessage[];
   channelId: string;
   channelName: string;
+  /** Set in a thread's panel: the top-level message of that thread. */
+  threadId?: string;
+  /** Names the list for screen readers. */
+  label?: string;
+  /** Opens a message's thread. Left out where messages can't have one. */
+  onOpenThread?: (messageId: string) => void;
   /** The list element; its children are the messages' rows, in order. */
   listRef?: Ref<HTMLOListElement>;
 }) {
   const author = useCurrentAuthor();
-  const edits = useMessageEditing(channelId);
+  const edits = useMessageEditing(channelId, threadId);
 
   // Which messages get the button; the server checks the author again.
   function editingFor(message: ChatMessage): RowEditing | null {
@@ -333,17 +380,18 @@ export function MessageList({
   }
 
   return (
-    <ol
-      ref={listRef}
-      aria-label={`Messages in #${channelName}`}
-      className="py-4"
-    >
+    <ol ref={listRef} aria-label={label} className="py-4">
       {messages.map((message, index) => (
         <MessageRow
           key={message.id}
           message={message}
           showHeader={startsGroup(message, messages[index - 1])}
           editing={editingFor(message)}
+          onOpenThread={
+            onOpenThread && !isOptimisticMessage(message)
+              ? () => onOpenThread(message.id)
+              : null
+          }
         />
       ))}
     </ol>

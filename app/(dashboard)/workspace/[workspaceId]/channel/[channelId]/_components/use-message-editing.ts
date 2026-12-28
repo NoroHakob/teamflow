@@ -11,8 +11,12 @@ import { orpc } from "@/lib/orpc";
 import type { ChatMessage } from "@/lib/schemas/dto";
 
 import {
+  cancelMessageFetches,
   findMessage,
+  getMessagePages,
   messageListKey,
+  setMessagePages,
+  threadKey,
   wasNotSaved,
   withMessageUpdated,
 } from "./message-cache";
@@ -23,9 +27,20 @@ type EditContext = {
   optimistic: ChatMessage;
 };
 
-/** Which message of the channel is being edited (one at most), and saving it. */
-export function useMessageEditing(channelId: string) {
+/**
+ * Which message of the list is being edited (one at most), and saving it.
+ * `threadId` is the top-level message when the list is in its thread's panel.
+ */
+export function useMessageEditing(channelId: string, threadId?: string) {
   const queryClient = useQueryClient();
+
+  // A top-level message can be on screen twice, in the channel and as its
+  // thread's parent, so both caches get every edit. The cache helpers skip the
+  // one that doesn't have the message.
+  function keysFor(messageId: string) {
+    return [messageListKey(channelId), threadKey(threadId ?? messageId)];
+  }
+
   const [editing, setEditing] = useState<{
     messageId: string;
     /** False when a failed save reopened it: don't take focus from elsewhere. */
@@ -49,39 +64,58 @@ export function useMessageEditing(channelId: string) {
         messageId,
         content,
       }): Promise<EditContext | undefined> => {
-        const queryKey = messageListKey(channelId);
+        const queryKeys = keysFor(messageId);
         // A fetch landing after this would overwrite the optimistic content.
-        await queryClient.cancelQueries({ queryKey });
-        const previous = findMessage(
-          queryClient.getQueryData(queryKey),
-          messageId,
-        );
+        await cancelMessageFetches(queryClient, queryKeys);
+        const previous = queryKeys
+          .map((key) =>
+            findMessage(getMessagePages(queryClient, key), messageId),
+          )
+          .find((message) => message !== undefined);
         if (!previous) return undefined;
 
         const optimistic = { ...previous, content, editedAt: new Date() };
-        queryClient.setQueryData(queryKey, (data) =>
-          withMessageUpdated(data, optimistic),
-        );
+        for (const queryKey of queryKeys) {
+          setMessagePages(queryClient, queryKey, (data) =>
+            withMessageUpdated(data, messageId, (current) => ({
+              ...current,
+              content,
+              editedAt: optimistic.editedAt,
+            })),
+          );
+        }
         return { previous, optimistic };
       },
       onSuccess: (message) => {
         // Only this message changes: no refetch of the loaded pages.
-        queryClient.setQueryData(messageListKey(channelId), (data) =>
-          withMessageUpdated(data, message),
-        );
+        // The count stays: it may include a reply that is still being sent.
+        for (const queryKey of keysFor(message.id)) {
+          setMessagePages(queryClient, queryKey, (data) =>
+            withMessageUpdated(data, message.id, ({ replyCount }) => ({
+              ...message,
+              replyCount,
+            })),
+          );
+        }
       },
       onError: (error, { messageId, content }, context) => {
-        const queryKey = messageListKey(channelId);
+        const queryKeys = keysFor(messageId);
         if (context) {
           const { previous, optimistic } = context;
-          queryClient.setQueryData(queryKey, (data) => {
-            // Unless a refetch has already brought the server's version.
-            const current = findMessage(data, messageId);
-            return current?.editedAt?.getTime() ===
-              optimistic.editedAt?.getTime()
-              ? withMessageUpdated(data, previous)
-              : data;
-          });
+          for (const queryKey of queryKeys) {
+            setMessagePages(queryClient, queryKey, (data) =>
+              withMessageUpdated(data, messageId, (current) =>
+                // Unless a refetch has already brought the server's version.
+                current.editedAt?.getTime() === optimistic.editedAt?.getTime()
+                  ? {
+                      ...current,
+                      content: previous.content,
+                      editedAt: previous.editedAt,
+                    }
+                  : current,
+              ),
+            );
+          }
         }
 
         setFailedDrafts((drafts) => ({ ...drafts, [messageId]: content }));
@@ -89,7 +123,9 @@ export function useMessageEditing(channelId: string) {
         setEditing((current) => current ?? { messageId, autoFocus: false });
 
         if (!wasNotSaved(error)) {
-          void queryClient.invalidateQueries({ queryKey });
+          for (const queryKey of queryKeys) {
+            void queryClient.invalidateQueries({ queryKey });
+          }
         }
 
         // ORPCError messages are written for users; anything else gets a

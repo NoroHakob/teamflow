@@ -6,12 +6,15 @@ import { db } from "@/lib/db";
 import {
   chatMessagePageSchema,
   chatMessageSchema,
+  threadPageSchema,
   type ChatMessage,
   type ChatMessagePage,
+  type ThreadPage,
 } from "@/lib/schemas/dto";
 import {
   createMessageSchema,
   listMessagesSchema,
+  threadSchema,
   updateMessageSchema,
 } from "@/lib/schemas/message";
 
@@ -35,13 +38,23 @@ const chatMessage = {
   imageKey: true,
   editedAt: true,
   createdAt: true,
+  _count: { select: { replies: true } },
 } as const;
 
 type MessageRow = Prisma.MessageGetPayload<{ select: typeof chatMessage }>;
 
 /** The stored row as the DTO: the image key becomes its URL. */
-function toChatMessage({ imageKey, ...message }: MessageRow): ChatMessage {
-  return { ...message, imageUrl: imageUrlFor(imageKey) };
+function toChatMessage({
+  imageKey,
+  _count,
+  ...message
+}: MessageRow): ChatMessage {
+  return {
+    ...message,
+    imageUrl: imageUrlFor(imageKey),
+    // Replies have no replies of their own, so this is 0 for them.
+    replyCount: _count.replies,
+  };
 }
 
 // Same answer for "no such channel" and "another workspace's channel", so ids
@@ -79,18 +92,21 @@ function authorSnapshot(user: AuthedUser) {
   };
 }
 
-/** One page of messages, or null if the channel or the cursor isn't found. */
-async function findMessagePage(
-  { channelId, cursor, limit }: z.output<typeof listMessagesSchema>,
-  workspaceId: string,
+/**
+ * One page of the messages in `scope` (a channel's top-level messages or a
+ * thread's replies), or null if the cursor isn't one of them. The caller has
+ * checked that the scope is in the session's workspace.
+ */
+async function findPage(
+  scope: { channelId: string; parentId: null } | { parentId: string },
+  { cursor, limit }: { cursor?: string; limit: number },
 ): Promise<ChatMessagePage | null> {
-  if (!(await isWorkspaceChannel(channelId, workspaceId))) return null;
-
   let olderThanCursor: Prisma.MessageWhereInput = {};
   if (cursor !== undefined) {
-    // With the channelId: a cursor from another channel counts as not found.
+    // With the scope: a cursor from another channel or thread counts as not
+    // found.
     const from = await db.message.findFirst({
-      where: { id: cursor, channelId },
+      where: { id: cursor, ...scope },
       select: { id: true, createdAt: true },
     });
     if (!from) return null;
@@ -106,7 +122,7 @@ async function findMessagePage(
   }
 
   const newestFirst = await db.message.findMany({
-    where: { channelId, ...olderThanCursor },
+    where: { ...scope, ...olderThanCursor },
     // id breaks ties between messages created in the same millisecond.
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     // One extra row tells whether older messages exist.
@@ -119,6 +135,33 @@ async function findMessagePage(
     items,
     nextCursor: newestFirst.length > limit ? items[0].id : null,
   };
+}
+
+/** A page of top-level messages; null if the channel or cursor isn't found. */
+async function findMessagePage(
+  { channelId, cursor, limit }: z.output<typeof listMessagesSchema>,
+  workspaceId: string,
+): Promise<ChatMessagePage | null> {
+  if (!(await isWorkspaceChannel(channelId, workspaceId))) return null;
+  return findPage({ channelId, parentId: null }, { cursor, limit });
+}
+
+/**
+ * A page of a thread; null if the cursor isn't found or the message is missing,
+ * in another workspace or itself a reply.
+ */
+async function findThreadPage(
+  { messageId, cursor, limit }: z.output<typeof threadSchema>,
+  workspaceId: string,
+): Promise<ThreadPage | null> {
+  const parent = await db.message.findFirst({
+    where: { id: messageId, parentId: null, channel: { workspaceId } },
+    select: chatMessage,
+  });
+  if (!parent) return null;
+
+  const page = await findPage({ parentId: messageId }, { cursor, limit });
+  return page && { parent: toChatMessage(parent), ...page };
 }
 
 export const listMessages = authed
@@ -141,6 +184,26 @@ export const listMessages = authed
     return page;
   });
 
+export const getThread = authed
+  .use(securedRead)
+  .use(requireWorkspace)
+  .input(threadSchema)
+  .output(threadPageSchema)
+  .handler(async ({ input, context }): Promise<ThreadPage> => {
+    let page: ThreadPage | null;
+    try {
+      page = await findThreadPage(input, context.workspaceId);
+    } catch (error) {
+      logDatabaseError("message.thread", error);
+      throw new ORPCError("INTERNAL_SERVER_ERROR", {
+        message: "Could not load the thread. Please try again later.",
+      });
+    }
+
+    if (!page) throw messageNotFound();
+    return page;
+  });
+
 export const createMessage = authed
   .use(securedMessage)
   .use(requireWorkspace)
@@ -148,9 +211,21 @@ export const createMessage = authed
   .output(chatMessageSchema)
   .handler(async ({ input, context }): Promise<ChatMessage> => {
     let found: boolean;
+    // The message replied to; undefined when this isn't a reply.
+    let parent: { parentId: string | null } | null | undefined;
     let imageAllowed = true;
     try {
       found = await isWorkspaceChannel(input.channelId, context.workspaceId);
+      if (found && input.parentId !== undefined) {
+        parent = await db.message.findFirst({
+          where: {
+            id: input.parentId,
+            channelId: input.channelId,
+            channel: { workspaceId: context.workspaceId },
+          },
+          select: { parentId: true },
+        });
+      }
       // Only images this user uploaded through our route. One answer for a
       // key that doesn't exist and one someone else uploaded.
       if (found && input.imageKey !== undefined) {
@@ -166,6 +241,13 @@ export const createMessage = authed
       });
     }
     if (!found) throw channelNotFound();
+    // Missing, in another channel or in another workspace: one answer.
+    if (parent === null) throw messageNotFound();
+    if (parent && parent.parentId !== null) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "You can only reply to a message, not to a reply.",
+      });
+    }
     if (!imageAllowed) {
       throw new ORPCError("BAD_REQUEST", {
         message: "Image not found. Please upload it again.",
@@ -178,6 +260,7 @@ export const createMessage = authed
           content: input.content,
           channelId: input.channelId,
           imageKey: input.imageKey ?? null,
+          parentId: input.parentId ?? null,
           // Author comes from the session, never from client input.
           ...authorSnapshot(context.user),
         },
@@ -185,8 +268,12 @@ export const createMessage = authed
       });
       return toChatMessage(message);
     } catch (error) {
-      // The channel was deleted between the check and the insert.
-      if (isForeignKeyViolation(error)) throw channelNotFound();
+      // The channel or the parent was deleted between the check and the insert.
+      if (isForeignKeyViolation(error)) {
+        throw input.parentId === undefined
+          ? channelNotFound()
+          : messageNotFound();
+      }
       logDatabaseError("message.create", error);
       throw new ORPCError("INTERNAL_SERVER_ERROR", {
         message: "Could not send the message. Please try again later.",
@@ -249,6 +336,7 @@ export const updateMessage = authed
 
 export const messageRouter = {
   list: listMessages,
+  thread: getThread,
   create: createMessage,
   update: updateMessage,
 };

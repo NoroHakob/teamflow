@@ -41,13 +41,18 @@ import {
 import { useCurrentAuthor } from "../../../../_components/current-author";
 import { ComposerToolbar } from "./composer-toolbar";
 import {
+  cancelMessageFetches,
+  getMessagePages,
   messageListKey,
   optimisticMessageId,
+  setMessagePages,
+  threadKey,
   wasNotSaved,
   withMessageAppended,
   withMessageRemoved,
   withMessageReplaced,
-  type MessageListData,
+  withReplyCountChanged,
+  type MessagePagesData,
 } from "./message-cache";
 import { submitOnEnter } from "./submit-on-enter";
 
@@ -83,8 +88,8 @@ type Draft = {
 type SendContext = {
   optimisticId: string;
   /** The cache before this send, and right after its optimistic message. */
-  previous: MessageListData | undefined;
-  optimistic: MessageListData | undefined;
+  previous: MessagePagesData | undefined;
+  optimistic: MessagePagesData | undefined;
 };
 
 /** Kept long enough for the saved message to render in its place. */
@@ -93,14 +98,22 @@ const PREVIEW_RELEASE_DELAY_MS = 1000;
 export function MessageComposer({
   channelId,
   channelName,
+  parentId,
   onSent,
 }: {
   channelId: string;
   channelName: string;
+  /** Send replies to this top-level message instead of channel messages. */
+  parentId?: string;
   /** Called as the optimistic message is added, e.g. to scroll to it. */
   onSent?: () => void;
 }) {
   const queryClient = useQueryClient();
+  // The list this composer sends to.
+  const queryKey =
+    parentId === undefined ? messageListKey(channelId) : threadKey(parentId);
+  const label =
+    parentId === undefined ? `Message #${channelName}` : "Reply in thread";
   const author = useCurrentAuthor();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nextAttachmentId = useRef(0);
@@ -192,11 +205,13 @@ export function MessageComposer({
     immediatelyRender: false,
     extensions: [
       ...richTextExtensions,
-      Placeholder.configure({ placeholder: `Message #${channelName}` }),
+      Placeholder.configure({
+        placeholder: parentId === undefined ? label : "Reply…",
+      }),
     ],
     editorProps: {
       attributes: {
-        "aria-label": `Message #${channelName}`,
+        "aria-label": label,
         "aria-multiline": "true",
         class: "min-h-10 px-3 py-2 outline-none",
       },
@@ -229,23 +244,48 @@ export function MessageComposer({
     }
   }
 
+  /** The list's data with the reply count changed, if it's a thread's. */
+  function withParentCount(data: MessagePagesData | undefined, change: number) {
+    return parentId === undefined
+      ? data
+      : withReplyCountChanged(data, parentId, change);
+  }
+
+  /** The same for the parent message in the channel's list. */
+  function changeCountInChannel(change: number) {
+    if (parentId === undefined) return;
+    setMessagePages(queryClient, messageListKey(channelId), (data) =>
+      withReplyCountChanged(data, parentId, change),
+    );
+  }
+
   const sendMessage = useMutation(
     // The callbacks read refs, but TanStack Query only calls them outside
     // render (when a send starts and settles), which this rule can't tell.
     // eslint-disable-next-line react-hooks/refs
     orpc.message.create.mutationOptions({
-      // One at a time per channel, in the order sent, so the server saves them
+      // One at a time per channel or thread, in the order sent, so the server saves them
       // in the order shown. Each optimistic message still appears at once:
       // onMutate runs before a queued mutation waits for its turn.
-      scope: { id: `message.create:${channelId}` },
+      scope: {
+        id:
+          parentId === undefined
+            ? `message.create:${channelId}`
+            : `message.create:${channelId}:${parentId}`,
+      },
       onMutate: async (input): Promise<SendContext> => {
         const draft = drafts.current.get(input);
         const optimisticId = draft?.optimisticId ?? optimisticMessageId();
-        const queryKey = messageListKey(channelId);
 
-        // A fetch landing after this would overwrite the optimistic message.
-        await queryClient.cancelQueries({ queryKey });
-        const previous = queryClient.getQueryData(queryKey);
+        // A fetch landing after this would overwrite the optimistic message,
+        // or the reply count in the channel.
+        await cancelMessageFetches(
+          queryClient,
+          parentId === undefined
+            ? [queryKey]
+            : [queryKey, messageListKey(channelId)],
+        );
+        const previous = getMessagePages(queryClient, queryKey);
         const withOptimistic = withMessageAppended(previous, {
           id: optimisticId,
           content: input.content,
@@ -256,18 +296,22 @@ export function MessageComposer({
           authorAvatar: author.avatar,
           imageUrl: draft?.attachment?.previewUrl ?? null,
           editedAt: null,
+          replyCount: 0,
           createdAt: new Date(),
         });
         onSent?.();
-        queryClient.setQueryData(queryKey, withOptimistic);
+        setMessagePages(queryClient, queryKey, () =>
+          withParentCount(withOptimistic, 1),
+        );
+        changeCountInChannel(1);
         // Read back: structural sharing may store a different object, and
         // onError compares with exactly what the cache holds.
-        const optimistic = queryClient.getQueryData(queryKey);
+        const optimistic = getMessagePages(queryClient, queryKey);
         return { optimisticId, previous, optimistic };
       },
       onSuccess: (message, input, context) => {
         // Only this message changes: no refetch of the loaded pages.
-        queryClient.setQueryData(messageListKey(channelId), (data) =>
+        setMessagePages(queryClient, queryKey, (data) =>
           withMessageReplaced(data, context.optimisticId, message),
         );
         const previewUrl = drafts.current.get(input)?.attachment?.previewUrl;
@@ -279,23 +323,33 @@ export function MessageComposer({
         }
       },
       onError: (error, input, context) => {
-        const queryKey = messageListKey(channelId);
         if (context) {
           // The snapshot, if nothing else changed the list since; otherwise
           // only this message comes out, keeping other sends and new pages.
-          if (queryClient.getQueryData(queryKey) === context.optimistic) {
-            queryClient.setQueryData(queryKey, context.previous);
+          if (getMessagePages(queryClient, queryKey) === context.optimistic) {
+            setMessagePages(queryClient, queryKey, () => context.previous);
           } else {
-            queryClient.setQueryData(queryKey, (data) =>
-              withMessageRemoved(data, context.optimisticId),
+            setMessagePages(queryClient, queryKey, (data) =>
+              withParentCount(
+                withMessageRemoved(data, context.optimisticId),
+                -1,
+              ),
             );
           }
+          changeCountInChannel(-1);
         }
 
         const draft = drafts.current.get(input);
         if (draft) restoreDraft(draft);
 
-        if (!wasNotSaved(error)) void queryClient.invalidateQueries({ queryKey });
+        if (!wasNotSaved(error)) {
+          void queryClient.invalidateQueries({ queryKey });
+          if (parentId !== undefined) {
+            void queryClient.invalidateQueries({
+              queryKey: messageListKey(channelId),
+            });
+          }
+        }
 
         // ORPCError messages are written for users (rate limit, not found…);
         // anything else gets a generic message.
@@ -332,6 +386,7 @@ export function MessageComposer({
       channelId,
       content: editorContent ? JSON.stringify(editorContent) : "",
       imageKey: image?.key ?? undefined,
+      parentId,
     });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Invalid message.");

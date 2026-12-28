@@ -40,12 +40,18 @@ model Message {
   authorAvatar String?
   /// UploadThing file key of the attached image; the URL is built from it.
   imageKey     String?
+  /// The message this one replies to; null for top-level messages. Threads are
+  /// one level deep: message.create rejects replies to replies.
+  parentId     String?
+  parent       Message?  @relation("MessageReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies      Message[] @relation("MessageReplies")
   /// When the author last edited the content; null if never.
   editedAt     DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   @@index([channelId, createdAt])
+  @@index([parentId, createdAt])
 }
 
 /// An image uploaded through the "messageImage" route. Written by UploadThing's

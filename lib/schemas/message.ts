@@ -57,6 +57,8 @@ export const createMessageSchema = z
     content: messageContentSchema,
     /** Key of an image the sender uploaded; the server checks who uploaded it. */
     imageKey: imageKeySchema.optional(),
+    /** Id of the top-level message this replies to; the server checks it. */
+    parentId: z.string().min(1).optional(),
   })
   // Text, an image or both.
   .refine(({ content, imageKey }) => content !== "" || imageKey !== undefined, {
@@ -76,6 +78,14 @@ export const updateMessageSchema = z.object({
 export const listMessagesSchema = z.object({
   channelId: z.string().min(1),
   /** Id of a message in the channel: return the messages older than it. */
+  cursor: z.string().min(1).optional(),
+  limit: z.int().min(1).max(50).default(30),
+});
+
+export const threadSchema = z.object({
+  /** Id of the top-level message the replies belong to. */
+  messageId: z.string().min(1),
+  /** Id of a reply in the thread: return the replies older than it. */
   cursor: z.string().min(1).optional(),
   limit: z.int().min(1).max(50).default(30),
 });

@@ -51,6 +51,8 @@ export const chatMessageSchema = z.strictObject({
   imageUrl: z.string().nullable(),
   /** When the author last edited the content; null if never. */
   editedAt: z.date().nullable(),
+  /** Replies in the message's thread; always 0 for a reply. */
+  replyCount: z.int(),
   createdAt: z.date(),
 });
 
@@ -64,6 +66,14 @@ export const chatMessagePageSchema = z.strictObject({
 });
 
 export type ChatMessagePage = z.infer<typeof chatMessagePageSchema>;
+
+/** One page of a thread's replies, with the message they reply to. */
+export const threadPageSchema = z.strictObject({
+  parent: chatMessageSchema,
+  ...chatMessagePageSchema.shape,
+});
+
+export type ThreadPage = z.infer<typeof threadPageSchema>;
 
 export const memberSchema = z.strictObject({
   /** Kinde user id. */

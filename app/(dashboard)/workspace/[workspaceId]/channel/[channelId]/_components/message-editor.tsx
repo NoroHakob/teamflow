@@ -97,6 +97,8 @@ export function MessageEditor({
     // Escape that ends an IME composition must not discard the edit.
     if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
     event.preventDefault();
+    // Only the edit: the thread panel around it closes on Escape too.
+    event.stopPropagation();
     onCancel();
   }
 
