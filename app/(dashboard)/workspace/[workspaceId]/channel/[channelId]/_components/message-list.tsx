@@ -18,7 +18,9 @@ import { initialsFor } from "../../../../_components/user-nav";
 import { isOptimisticMessage } from "./message-cache";
 import { MessageContent } from "./message-content";
 import { MessageEditor } from "./message-editor";
+import { ReactionChips, ReactionPicker } from "./message-reactions";
 import { useMessageEditing } from "./use-message-editing";
+import { useToggleReaction } from "./use-toggle-reaction";
 
 /** Messages from one author this close together share a single header. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -144,11 +146,16 @@ function startsGroup(message: ChatMessage, previous: ChatMessage | undefined) {
 
 function MessageRow({
   message,
+  channelId,
+  threadId,
   showHeader,
   editing,
   onOpenThread,
 }: {
   message: ChatMessage;
+  channelId: string;
+  /** Set in a thread's panel: the top-level message of that thread. */
+  threadId?: string;
   showHeader: boolean;
   /** Null for messages this user can't edit. */
   editing: RowEditing | null;
@@ -157,6 +164,8 @@ function MessageRow({
 }) {
   const isSending = isOptimisticMessage(message);
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const reactButtonRef = useRef<HTMLButtonElement>(null);
+  const toggleReaction = useToggleReaction(channelId, message.id, threadId);
 
   // The editor takes the focus with it when it closes; the button is back
   // once the row has rendered.
@@ -166,10 +175,16 @@ function MessageRow({
     );
   }
 
-  const actions = !editing?.editor && (editing || onOpenThread) && (
+  const actions = !isSending && !editing?.editor && (
     // Clicks pass through while it's invisible: it overlaps the row above.
-    // Touch screens can't hover, so it's always shown there.
-    <div className="pointer-events-none absolute -top-3 right-4 z-10 flex rounded-md border bg-background opacity-0 shadow-xs group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+    // Touch screens can't hover, so it's always shown there. It also stays
+    // while its emoji picker is open.
+    <div className="pointer-events-none absolute -top-3 right-4 z-10 flex rounded-md border bg-background opacity-0 shadow-xs group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-aria-expanded:pointer-events-auto has-aria-expanded:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+      <ReactionPicker
+        reactions={message.reactions}
+        onToggle={toggleReaction}
+        triggerRef={reactButtonRef}
+      />
       {onOpenThread && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -238,6 +253,13 @@ function MessageRow({
       )}
       {message.imageUrl && (
         <MessageImage url={message.imageUrl} authorName={message.authorName} />
+      )}
+      {message.reactions.length > 0 && (
+        <ReactionChips
+          reactions={message.reactions}
+          onToggle={toggleReaction}
+          fallbackFocusRef={reactButtonRef}
+        />
       )}
       {isSending && (
         <span className="text-xs text-muted-foreground">Sending…</span>
@@ -385,6 +407,8 @@ export function MessageList({
         <MessageRow
           key={message.id}
           message={message}
+          channelId={channelId}
+          threadId={threadId}
           showHeader={startsGroup(message, messages[index - 1])}
           editing={editingFor(message)}
           onOpenThread={

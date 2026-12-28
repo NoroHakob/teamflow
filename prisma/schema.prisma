@@ -50,8 +50,25 @@ model Message {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  reactions Reaction[]
+
   @@index([channelId, createdAt])
   @@index([parentId, createdAt])
+}
+
+/// One user's emoji on a message, at most once per emoji.
+model Reaction {
+  id        String   @id @default(cuid())
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  /// Kinde user id of the member who reacted.
+  userId    String
+  /// One of REACTION_EMOJIS (lib/schemas/reaction.ts) when it was added.
+  emoji     String
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
 }
 
 /// An image uploaded through the "messageImage" route. Written by UploadThing's

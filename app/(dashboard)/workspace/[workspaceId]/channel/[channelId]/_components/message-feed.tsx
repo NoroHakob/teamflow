@@ -26,14 +26,23 @@ function hasSameIds(a: ChatMessage[], b: ChatMessage[]) {
   return a.length === b.length && a.every(({ id }, i) => id === b[i].id);
 }
 
-/** A row and where its top was, relative to the top of the scroll area. */
+/** A row, or the header, and where its top was in the scroll area. */
 type Anchor = { row: Element; offset: number };
 
-/** The first row that is at least partly in view. */
-function findAnchor(scroller: Element, list: Element | null): Anchor | null {
+/** The first row, or the header above them, that is at least partly in view. */
+function findAnchor(
+  scroller: Element,
+  list: Element | null,
+  header: Element | null,
+): Anchor | null {
+  const { top } = scroller.getBoundingClientRect();
+  // Otherwise a thread's parent would move when it changes height itself.
+  const headerRect = header?.getBoundingClientRect();
+  if (header && headerRect && headerRect.bottom > top) {
+    return { row: header, offset: headerRect.top - top };
+  }
   const rows = list?.children;
   if (!rows?.length) return null;
-  const top = scroller.getBoundingClientRect().top;
   // Binary search: this runs on every scroll event.
   let low = 0;
   let high = rows.length - 1;
@@ -102,6 +111,7 @@ export function MessageFeed({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   // Follow new messages only while the reader is at the bottom, so reading
   // older messages isn't interrupted. Starts true: open at the newest message.
@@ -143,7 +153,7 @@ export function MessageFeed({
     // Our own scrolling (to the bottom, restoring after a prepend) goes down.
     const scrolledUp = el.scrollTop < lastScrollTop.current;
     lastScrollTop.current = el.scrollTop;
-    anchor.current = findAnchor(el, listRef.current);
+    anchor.current = findAnchor(el, listRef.current, headerRef.current);
     if (scrolledUp && sentinelInRange.current && canLoadOlder) loadOlder();
   }
 
@@ -172,7 +182,7 @@ export function MessageFeed({
       }
     } else {
       // The same messages, but one may have changed height above the visible
-      // ones: it was edited, or got its first reply.
+      // ones: it was edited, or got its first reply or reaction.
       restoreAnchor(el, anchor.current);
       // Our own scrolling: not the user scrolling up to load older messages.
       lastScrollTop.current = el.scrollTop;
@@ -182,7 +192,7 @@ export function MessageFeed({
       scrollHeight: el.scrollHeight,
       messages,
     };
-    anchor.current = findAnchor(el, listRef.current);
+    anchor.current = findAnchor(el, listRef.current, headerRef.current);
     isPositioned.current = true;
   }, [messages]);
 
@@ -204,7 +214,7 @@ export function MessageFeed({
         lastScrollTop.current = el.scrollTop;
       }
       before.current.scrollHeight = el.scrollHeight;
-      anchor.current = findAnchor(el, listRef.current);
+      anchor.current = findAnchor(el, listRef.current, headerRef.current);
     });
     // The header, the sentinel and the list.
     for (const child of el.children) observer.observe(child);
@@ -253,7 +263,7 @@ export function MessageFeed({
         // The browser's own scroll anchoring would adjust a second time.
         className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
       >
-        {header}
+        {header && <div ref={headerRef}>{header}</div>}
         {/* Fixed height, so the list doesn't move when the content changes.
             An empty channel has its own message in MessageList. */}
         {!isEmpty && (hasNextPage || beginning) && (

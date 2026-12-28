@@ -9,6 +9,7 @@ import { orpc } from "@/lib/orpc";
 import type {
   ChatMessage,
   ChatMessagePage,
+  MessageReaction,
   ThreadPage,
 } from "@/lib/schemas/dto";
 
@@ -55,6 +56,20 @@ export function threadKey(messageId: string) {
     input: threadInput(messageId),
     initialPageParam: undefined,
   });
+}
+
+/**
+ * Keys of the queries that can hold a message. A top-level message can be on
+ * screen twice, in the channel and as its thread's parent, so both caches get
+ * every change; the helpers below skip the one that doesn't have it. `threadId`
+ * is the top-level message when this one is shown in its thread's panel.
+ */
+export function messageKeys(
+  channelId: string,
+  messageId: string,
+  threadId?: string,
+): QueryKey[] {
+  return [messageListKey(channelId), threadKey(threadId ?? messageId)];
 }
 
 /** The cached pages under one of the two keys above. */
@@ -166,6 +181,24 @@ export function withReplyCountChanged(
     ...message,
     replyCount: Math.max(0, message.replyCount + change),
   }));
+}
+
+/** Adds the user's reaction with this emoji, or removes it if it's there. */
+export function withReactionToggled(
+  reactions: MessageReaction[],
+  emoji: string,
+): MessageReaction[] {
+  const current = reactions.find((reaction) => reaction.emoji === emoji);
+  if (!current) return [...reactions, { emoji, count: 1, reactedByMe: true }];
+
+  const { reactedByMe } = current;
+  const count = current.count + (reactedByMe ? -1 : 1);
+  if (count <= 0) return reactions.filter((reaction) => reaction !== current);
+  return reactions.map((reaction) =>
+    reaction === current
+      ? { emoji, count, reactedByMe: !reactedByMe }
+      : reaction,
+  );
 }
 
 /** Adds a message at the bottom of the list, i.e. the end of the newest page. */

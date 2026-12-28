@@ -14,9 +14,8 @@ import {
   cancelMessageFetches,
   findMessage,
   getMessagePages,
-  messageListKey,
+  messageKeys,
   setMessagePages,
-  threadKey,
   wasNotSaved,
   withMessageUpdated,
 } from "./message-cache";
@@ -34,11 +33,8 @@ type EditContext = {
 export function useMessageEditing(channelId: string, threadId?: string) {
   const queryClient = useQueryClient();
 
-  // A top-level message can be on screen twice, in the channel and as its
-  // thread's parent, so both caches get every edit. The cache helpers skip the
-  // one that doesn't have the message.
   function keysFor(messageId: string) {
-    return [messageListKey(channelId), threadKey(threadId ?? messageId)];
+    return messageKeys(channelId, messageId, threadId);
   }
 
   const [editing, setEditing] = useState<{
@@ -88,12 +84,14 @@ export function useMessageEditing(channelId: string, threadId?: string) {
       },
       onSuccess: (message) => {
         // Only this message changes: no refetch of the loaded pages.
-        // The count stays: it may include a reply that is still being sent.
+        // The count and the reactions stay: they may include a reply or a
+        // reaction that is still being sent.
         for (const queryKey of keysFor(message.id)) {
           setMessagePages(queryClient, queryKey, (data) =>
-            withMessageUpdated(data, message.id, ({ replyCount }) => ({
+            withMessageUpdated(data, message.id, ({ replyCount, reactions }) => ({
               ...message,
               replyCount,
+              reactions,
             })),
           );
         }

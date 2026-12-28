@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import {
   inviteProtection,
   messageProtection,
+  reactionProtection,
   readProtection,
   writeProtection,
 } from "@/lib/arcjet";
@@ -62,6 +63,12 @@ export const securedWrite = protectWith("securedWrite", writeProtection);
 
 /** Shield, bot detection and the chat limit (30/min): for sending messages. */
 export const securedMessage = protectWith("securedMessage", messageProtection);
+
+/** Shield, bot detection and the reaction limit (60/min): for emoji reactions. */
+export const securedReaction = protectWith(
+  "securedReaction",
+  reactionProtection,
+);
 
 /** Shield, bot detection and the invite limit (10/hour): for inviting members. */
 export const securedInvite = protectWith("securedInvite", inviteProtection);

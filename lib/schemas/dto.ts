@@ -38,6 +38,16 @@ export const channelListSchema = z.strictObject({
 
 export type ChannelList = z.infer<typeof channelListSchema>;
 
+/** Everyone's reactions to a message with one emoji. */
+export const messageReactionSchema = z.strictObject({
+  emoji: z.string(),
+  count: z.int(),
+  /** Whether the session's user is one of them. */
+  reactedByMe: z.boolean(),
+});
+
+export type MessageReaction = z.infer<typeof messageReactionSchema>;
+
 export const chatMessageSchema = z.strictObject({
   id: z.string(),
   /** Serialized TipTap JSON; plain text in messages from before the editor; empty with only an image. */
@@ -53,6 +63,8 @@ export const chatMessageSchema = z.strictObject({
   editedAt: z.date().nullable(),
   /** Replies in the message's thread; always 0 for a reply. */
   replyCount: z.int(),
+  /** One per emoji, the one used first comes first. */
+  reactions: z.array(messageReactionSchema),
   createdAt: z.date(),
 });
 
@@ -66,6 +78,14 @@ export const chatMessagePageSchema = z.strictObject({
 });
 
 export type ChatMessagePage = z.infer<typeof chatMessagePageSchema>;
+
+/** A message's reactions after message.toggleReaction. */
+export const messageReactionsSchema = z.strictObject({
+  messageId: z.string(),
+  reactions: z.array(messageReactionSchema),
+});
+
+export type MessageReactions = z.infer<typeof messageReactionsSchema>;
 
 /** One page of a thread's replies, with the message they reply to. */
 export const threadPageSchema = z.strictObject({

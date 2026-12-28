@@ -297,6 +297,7 @@ export function MessageComposer({
           imageUrl: draft?.attachment?.previewUrl ?? null,
           editedAt: null,
           replyCount: 0,
+          reactions: [],
           createdAt: new Date(),
         });
         onSent?.();
