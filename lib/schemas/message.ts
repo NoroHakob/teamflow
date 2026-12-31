@@ -25,7 +25,7 @@ const imageKeySchema = z
 
 // Serialized TipTap JSON. The output is re-serialized from the validated
 // document, so nothing the client sent is stored as is.
-const messageContentSchema = z
+export const messageContentSchema = z
   .string({ error: "Message must be text." })
   .transform((json, ctx) => {
     const fail = (message: string) => {

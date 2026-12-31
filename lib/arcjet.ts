@@ -45,3 +45,8 @@ export const reactionProtection = base.withRule(
 export const inviteProtection = base.withRule(
   slidingWindow({ mode: "LIVE", interval: "1h", max: 10 }),
 );
+
+/** Shield, bot detection and a strict limit, for AI calls: each costs money. */
+export const aiProtection = base.withRule(
+  slidingWindow({ mode: "LIVE", interval: "10m", max: 10 }),
+);

@@ -1,3 +1,4 @@
+import { aiRouter } from "./ai";
 import { channelRouter } from "./channel";
 import { memberRouter } from "./member";
 import { messageRouter } from "./message";
@@ -10,6 +11,7 @@ export const router = {
   channel: channelRouter,
   member: memberRouter,
   message: messageRouter,
+  ai: aiRouter,
 };
 
 export type AppRouter = typeof router;

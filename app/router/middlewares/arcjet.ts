@@ -2,6 +2,7 @@ import { request } from "@arcjet/next";
 import { ORPCError } from "@orpc/server";
 
 import {
+  aiProtection,
   inviteProtection,
   messageProtection,
   reactionProtection,
@@ -72,3 +73,6 @@ export const securedReaction = protectWith(
 
 /** Shield, bot detection and the invite limit (10/hour): for inviting members. */
 export const securedInvite = protectWith("securedInvite", inviteProtection);
+
+/** Shield, bot detection and the AI limit (10 per 10 min): for AI features. */
+export const securedAI = protectWith("securedAI", aiProtection);

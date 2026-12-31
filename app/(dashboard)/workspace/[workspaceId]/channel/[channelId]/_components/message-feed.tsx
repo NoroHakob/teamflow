@@ -221,6 +221,33 @@ export function MessageFeed({
     return () => observer.disconnect();
   }, [isEmpty]);
 
+  // The thread's summary opens and closes above the scroll area, which moves
+  // its top edge. Scroll by as much, so the messages stay where they are; at
+  // the very top they move down instead, to keep the parent in view. Runs
+  // before paint. The composer below doesn't move the top edge.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    let { top } = el.getBoundingClientRect();
+    const observer = new ResizeObserver(() => {
+      const moved = el.getBoundingClientRect().top - top;
+      if (moved === 0) return;
+      top += moved;
+      if (stickToBottom.current) {
+        el.scrollTop = el.scrollHeight;
+      } else if (lastScrollTop.current > 0) {
+        // Not from el.scrollTop: the browser may have clamped it already.
+        el.scrollTop = lastScrollTop.current + moved;
+      }
+      // Our own scrolling: not the user scrolling up to load older messages.
+      lastScrollTop.current = el.scrollTop;
+      anchor.current = findAnchor(el, listRef.current, headerRef.current);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   // Load older messages when the user scrolls the top into range. Armed in a
   // passive effect, so after the layout effect of the same commit has scrolled
   // to the bottom (on mount) or restored the position (after a prepend).

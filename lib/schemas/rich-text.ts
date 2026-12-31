@@ -14,14 +14,14 @@ type ListItemNode = {
   type: "listItem";
   content: [ParagraphNode, ...BlockNode[]];
 };
-type BlockNode =
-  | ParagraphNode
+type ListNode =
   | { type: "bulletList"; content: ListItemNode[] }
   | {
       type: "orderedList";
       attrs?: { start?: number; type?: "1" | "a" | "A" | "i" | "I" | null };
       content: ListItemNode[];
     };
+type BlockNode = ParagraphNode | ListNode;
 export type RichTextDoc = { type: "doc"; content: BlockNode[] };
 
 /** Size limit of the serialized document, in UTF-8 bytes. */
@@ -174,4 +174,118 @@ export function trimRichText(doc: RichTextDoc): RichTextDoc {
   const first = doc.content.findIndex(isFilled);
   const last = doc.content.findLastIndex(isFilled);
   return { type: "doc", content: doc.content.slice(first, last + 1) };
+}
+
+const LIST_INDENT = "  ";
+
+function markedLines(node: BlockNode, indent: string): string[] {
+  if (node.type === "paragraph") {
+    return nodeText(node)
+      .split("\n")
+      .map((line) => indent + line);
+  }
+  const start =
+    node.type === "orderedList" ? (node.attrs?.start ?? 1) : undefined;
+  return node.content.flatMap(({ content: [first, ...rest] }, i) => {
+    const marker = start === undefined ? "- " : `${start + i}. `;
+    const [firstLine, ...moreLines] = nodeText(first).split("\n");
+    const inner = indent + LIST_INDENT;
+    return [
+      indent + marker + firstLine,
+      ...moreLines.map((line) => inner + line),
+      ...rest.flatMap((child) => markedLines(child, inner)),
+    ];
+  });
+}
+
+/**
+ * Like richTextToPlainText, but lists keep their structure: items start with
+ * "- " or "1. " and are indented by two spaces per level.
+ */
+export function richTextToMarkedText(doc: RichTextDoc) {
+  return doc.content.flatMap((node) => markedLines(node, "")).join("\n");
+}
+
+const LIST_LINE = /^(\s*)(?:[-*•]|(\d{1,3})[.)])(?:\s+(.*))?$/;
+
+function paragraphOf(text: string): ParagraphNode {
+  return text === ""
+    ? { type: "paragraph" }
+    : { type: "paragraph", content: [{ type: "text", text }] };
+}
+
+/**
+ * The reverse of richTextToMarkedText, for text written by the AI: each line
+ * becomes a paragraph or a list item, always as plain text without marks.
+ */
+export function markedTextToRichText(text: string): RichTextDoc {
+  const content: BlockNode[] = [];
+  // The lists the current line is in, outermost first.
+  let open: { indent: number; list: ListNode }[] = [];
+  let afterBlank = false;
+
+  for (const rawLine of text.trim().split(/\r?\n/)) {
+    const line = rawLine.replace(/\t/g, LIST_INDENT).trimEnd();
+    if (line === "") {
+      afterBlank = true;
+      continue;
+    }
+
+    const match = LIST_LINE.exec(line);
+    if (match) {
+      const indent = match[1].length;
+      const type = match[2] === undefined ? "bulletList" : "orderedList";
+      const start = Number(match[2] ?? 1);
+      const item: ListItemNode = {
+        type: "listItem",
+        content: [paragraphOf(match[3] ?? "")],
+      };
+
+      while (open.length > 1 && open[open.length - 1].indent > indent) {
+        open.pop();
+      }
+      const current = open.at(-1);
+      const isNested =
+        current !== undefined &&
+        indent > current.indent &&
+        open.length < MAX_LIST_LEVELS;
+      if (current && !isNested && current.list.type === type) {
+        current.list.content.push(item);
+      } else {
+        // A list inside the last item, or another kind of list beside it.
+        if (current && !isNested) open.pop();
+        const list: ListNode =
+          type === "bulletList"
+            ? { type, content: [item] }
+            : { type, ...(start !== 1 && { attrs: { start } }), content: [item] };
+        const siblings =
+          open.at(-1)?.list.content.at(-1)?.content ?? content;
+        siblings.push(list);
+        open.push({ indent, list });
+      }
+    } else {
+      const lastItem = open.at(-1)?.list.content.at(-1);
+      if (lastItem && /^\s/.test(line) && !afterBlank) {
+        // Indented below an item: another line of it.
+        (lastItem.content[0].content ??= []).push(
+          { type: "hardBreak" },
+          { type: "text", text: line.trimStart() },
+        );
+      } else {
+        open = [];
+        // Blank lines between paragraphs stay; around lists they are only
+        // how the AI spaces its text.
+        if (afterBlank && content.at(-1)?.type === "paragraph") {
+          content.push(paragraphOf(""));
+        }
+        content.push(paragraphOf(line));
+      }
+    }
+    afterBlank = false;
+  }
+
+  return {
+    type: "doc",
+    content: content.length > 0 ? content : [paragraphOf("")],
+  };
 }

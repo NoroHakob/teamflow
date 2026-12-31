@@ -3,15 +3,17 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ORPCError } from "@orpc/client";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { MessageSquareOff, X } from "lucide-react";
+import { MessageSquareOff, Sparkles, X } from "lucide-react";
 
-import { orpc } from "@/lib/orpc";
+import { client, orpc } from "@/lib/orpc";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { threadInput } from "./message-cache";
 import { MessageFeed } from "./message-feed";
 import { MessageList, replyCountLabel } from "./message-list";
+import { ThreadSummary } from "./thread-summary";
+import { useAIStream } from "./use-ai-stream";
 import { closeThread, useThreadParam } from "./use-thread-param";
 
 function isNotFound(error: unknown) {
@@ -145,6 +147,19 @@ function ThreadPanel({
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);
+  const summary = useAIStream();
+
+  function summarize() {
+    void summary.start((signal) =>
+      client.ai.summarizeThread({ messageId: threadId }, { signal }),
+    );
+  }
+
+  function closeSummary() {
+    summary.reset();
+    // Its button is gone: keep the focus here, so Escape still closes the panel.
+    panelRef.current?.focus({ preventScroll: true });
+  }
 
   // Take the focus, so Escape closes the panel right away, and give it back on
   // close unless it has moved elsewhere by then.
@@ -181,10 +196,21 @@ function ThreadPanel({
       // Covers the channel on narrow screens, sits beside it on wide ones.
       className="absolute inset-0 z-20 flex min-w-0 flex-col border-l bg-background outline-none lg:static lg:w-[400px] lg:shrink-0"
     >
-      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b px-4">
-        <h2 id="thread-title" className="font-semibold">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4">
+        <h2 id="thread-title" className="flex-1 font-semibold">
           Thread
         </h2>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={summary.status === "streaming"}
+          onClick={summarize}
+          className="text-muted-foreground"
+        >
+          <Sparkles aria-hidden />
+          Summarize
+        </Button>
         <Button
           type="button"
           variant="ghost"
@@ -195,6 +221,15 @@ function ThreadPanel({
           <X aria-hidden />
         </Button>
       </header>
+      {summary.status !== "idle" && (
+        <ThreadSummary
+          status={summary.status}
+          text={summary.text}
+          onStop={summary.stop}
+          onRegenerate={summarize}
+          onClose={closeSummary}
+        />
+      )}
       <ThreadContent
         channelId={channelId}
         channelName={channelName}

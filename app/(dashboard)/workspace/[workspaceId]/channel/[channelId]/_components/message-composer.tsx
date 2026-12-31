@@ -16,19 +16,21 @@ import {
   useEditorState,
   type JSONContent,
 } from "@tiptap/react";
-import { ImagePlus, Loader2, SendHorizontal, X } from "lucide-react";
+import { ImagePlus, Loader2, SendHorizontal, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { orpc } from "@/lib/orpc";
+import { client, orpc } from "@/lib/orpc";
 import {
   richTextClassName,
   richTextExtensions,
 } from "@/lib/rich-text-extensions";
+import { improveMessageSchema } from "@/lib/schemas/ai";
 import {
   createMessageSchema,
   MESSAGE_IMAGE_MAX_BYTES,
   MESSAGE_IMAGE_TYPES,
 } from "@/lib/schemas/message";
+import { markedTextToRichText } from "@/lib/schemas/rich-text";
 import { useUploadThing } from "@/lib/uploadthing";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -40,6 +42,7 @@ import {
 
 import { useCurrentAuthor } from "../../../../_components/current-author";
 import { ComposerToolbar } from "./composer-toolbar";
+import { ImprovePreview } from "./improve-preview";
 import {
   cancelMessageFetches,
   getMessagePages,
@@ -55,6 +58,7 @@ import {
   type MessagePagesData,
 } from "./message-cache";
 import { submitOnEnter } from "./submit-on-enter";
+import { useAIStream } from "./use-ai-stream";
 
 /** The image picked for the next message. */
 type Attachment = {
@@ -224,6 +228,33 @@ export function MessageComposer({
       editor,
       selector: ({ editor }) => !editor?.state.doc.textContent.trim(),
     }) ?? true;
+
+  const improved = useAIStream();
+
+  function improveDraft() {
+    if (!editor) return;
+    // The server validates again; checking here gives the specific message.
+    const parsed = improveMessageSchema.safeParse({
+      content: JSON.stringify(editor.getJSON()),
+    });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid message.");
+      return;
+    }
+    void improved.start((signal) =>
+      client.ai.improveMessage(parsed.data, { signal }),
+    );
+  }
+
+  /** One editor transaction, so a single undo brings the draft back. */
+  function replaceDraft() {
+    editor
+      ?.chain()
+      .setContent(markedTextToRichText(improved.text))
+      .focus("end")
+      .run();
+    improved.reset();
+  }
 
   /** Puts a failed message back without overwriting anything typed since. */
   function restoreDraft({ editorContent, attachment: image }: Draft) {
@@ -404,6 +435,8 @@ export function MessageComposer({
     if (image) ownedPreviews.current.delete(image.previewUrl);
     commitAttachment(null);
     editor.chain().clearContent().focus().run();
+    // It was about the message just sent.
+    improved.reset();
     sendMessage.mutate(input);
   }
 
@@ -454,6 +487,22 @@ export function MessageComposer({
           </div>
         )}
 
+        {improved.status !== "idle" && (
+          <ImprovePreview
+            status={improved.status}
+            text={improved.text}
+            onStop={() => {
+              improved.stop();
+              editor?.commands.focus();
+            }}
+            onReplace={replaceDraft}
+            onDiscard={() => {
+              improved.reset();
+              editor?.commands.focus();
+            }}
+          />
+        )}
+
         <EditorContent
           editor={editor}
           className={cn(
@@ -464,7 +513,7 @@ export function MessageComposer({
           )}
         />
 
-        <div className="flex items-center justify-between gap-2 p-2">
+        <div className="flex items-center gap-1 p-2">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -495,7 +544,24 @@ export function MessageComposer({
             aria-hidden
           />
 
-          <Button type="submit" size="sm" disabled={!canSend}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isEmpty || improved.status === "streaming"}
+            onClick={improveDraft}
+            className="text-muted-foreground"
+          >
+            <Sparkles aria-hidden />
+            Improve
+          </Button>
+
+          <Button
+            type="submit"
+            size="sm"
+            disabled={!canSend}
+            className="ml-auto"
+          >
             <SendHorizontal aria-hidden />
             Send
           </Button>
