@@ -127,7 +127,7 @@ async function isWorkspaceChannel(channelId: string, workspaceId: string) {
 }
 
 /** What other members see for this author, frozen at send time. */
-function authorSnapshot(user: AuthedUser) {
+export function authorSnapshot(user: AuthedUser) {
   const email = user.email ?? "";
   const fullName = [user.given_name, user.family_name]
     .filter(Boolean)

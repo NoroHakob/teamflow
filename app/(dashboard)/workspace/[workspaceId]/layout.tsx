@@ -4,6 +4,7 @@ import { switchWorkspacePath } from "@/lib/routes";
 
 import { ChannelSidebar } from "../_components/channel-sidebar";
 import { CurrentAuthorProvider } from "../_components/current-author";
+import { RealtimeProvider } from "../_components/realtime-provider";
 import {
   getChannels,
   getCurrentAuthor,
@@ -49,13 +50,15 @@ export default async function WorkspaceIdLayout({
   // The composer shows your messages before the server confirms them.
   return (
     <CurrentAuthorProvider author={author}>
-      <ChannelSidebar
-        workspaceId={workspaceId}
-        workspaceName={workspace?.name ?? "Workspace"}
-        initialChannels={channelList}
-        initialMembers={memberList}
-      />
-      <main className="flex min-w-0 flex-1 overflow-hidden">{children}</main>
+      <RealtimeProvider workspaceId={workspaceId}>
+        <ChannelSidebar
+          workspaceId={workspaceId}
+          workspaceName={workspace?.name ?? "Workspace"}
+          initialChannels={channelList}
+          initialMembers={memberList}
+        />
+        <main className="flex min-w-0 flex-1 overflow-hidden">{children}</main>
+      </RealtimeProvider>
     </CurrentAuthorProvider>
   );
 }

@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "teamflow-realtime",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    // The binding name is also the party name in URLs: /parties/workspace-room/<id>
+    "bindings": [{ "name": "WorkspaceRoom", "class_name": "WorkspaceRoom" }]
+  },
+  // SQLite-backed classes are the only kind the Workers Free plan allows.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceRoom"] }],
+  // Off on purpose: invocation logs record request URLs, and a connection's URL
+  // holds its token.
+  "observability": { "enabled": false }
+  // REALTIME_SECRET and ALLOWED_ORIGINS are secrets: .dev.vars locally,
+  // `wrangler secret put` in production.
+}

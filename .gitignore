@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/realtime/node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -39,6 +40,10 @@ yarn-error.log*
 .env.test
 .env*
 !.env.example
+
+# realtime server (Cloudflare Workers): local secrets and state
+.dev.vars
+.wrangler
 
 # editor tooling (Trunk VS Code extension)
 .trunk/

@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     ".trunk/**",
     // Prisma generated client:
     "generated/**",
+    // Realtime server: its own package, with its own typecheck:
+    "realtime/**",
   ]),
   // Data access goes through the oRPC procedures: they check the session, rate
   // limits and workspace, and return only DTO fields. Nothing else may touch

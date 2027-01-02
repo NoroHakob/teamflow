@@ -19,6 +19,7 @@ import {
 
 import { CreateChannelDialog } from "./create-channel-dialog";
 import { InviteMemberDialog } from "./invite-member-dialog";
+import { RealtimeStatusDot } from "./realtime-provider";
 import { initialsFor } from "./user-nav";
 
 function SidebarSection({
@@ -124,10 +125,11 @@ export function ChannelSidebar({
       aria-label="Channels and members"
       className="flex h-full w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
     >
-      <header className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-4">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-sidebar-border px-4">
         <h2 title={workspaceName} className="truncate font-semibold">
           {workspaceName}
         </h2>
+        <RealtimeStatusDot />
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
