@@ -1,7 +1,8 @@
 import { getServerByName, routePartykitRequest } from "partyserver";
 import { z } from "zod";
 
-import { hasPublishSecret, isAllowedOrigin, verifyToken } from "./auth";
+import { hasPublishSecret, isAllowedOrigin } from "./auth";
+import { verifySession } from "./session";
 import { encodeUser, USER_HEADER } from "./workspace-room";
 
 export { WorkspaceRoom } from "./workspace-room";
@@ -34,7 +35,7 @@ async function authorizeConnection(
 
   const url = new URL(request.url);
   const token = url.searchParams.get("token");
-  const claims = token ? await verifyToken(token, env) : null;
+  const claims = token ? await verifySession(token, env) : null;
   if (!claims) return unauthorized();
 
   const { workspaceId, ...user } = claims;

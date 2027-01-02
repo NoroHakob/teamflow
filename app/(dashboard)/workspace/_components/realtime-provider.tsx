@@ -10,15 +10,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ORPCError } from "@orpc/client";
-import { PartySocket } from "partysocket";
 
-import { client } from "@/lib/orpc";
-import { realtimeEventSchema } from "@/lib/schemas/realtime";
+import {
+  presenceEventSchema,
+  realtimeEventSchema,
+  type PresenceEvent,
+} from "@/lib/schemas/realtime";
 import { cn } from "@/lib/utils";
 
-/** "disabled": not configured, or the session no longer fits this workspace. */
-export type RealtimeStatus = "disabled" | "connecting" | "connected";
+import { connectRealtime, type RealtimeStatus } from "./realtime-connection";
 
 /** Payloads come from the network: validate them before use. */
 export type RealtimeHandler = (payload: unknown) => void;
@@ -31,6 +31,12 @@ type Realtime = {
 
 const RealtimeContext = createContext<Realtime | null>(null);
 
+/** User ids; null while unknown: realtime is off or not connected. */
+export type OnlineUsers = ReadonlySet<string> | null;
+
+// Its own context, so presence changes only re-render what shows them.
+const OnlineUsersContext = createContext<OnlineUsers>(null);
+
 const HOST = process.env.NEXT_PUBLIC_REALTIME_HOST?.trim();
 
 function parseEvent(data: unknown) {
@@ -42,12 +48,17 @@ function parseEvent(data: unknown) {
   }
 }
 
-/** Asking again won't help: signed out, or no workspace selected. */
-function isRefused(error: unknown) {
-  return (
-    error instanceof ORPCError &&
-    (error.code === "UNAUTHORIZED" || error.code === "FORBIDDEN")
-  );
+/** The online users after a presence event. */
+function applyPresence(online: OnlineUsers, event: PresenceEvent): OnlineUsers {
+  if (event.type === "presence:snapshot") {
+    return new Set(event.payload.users.map(({ userId }) => userId));
+  }
+  // Changes only mean something on top of a snapshot.
+  if (!online) return online;
+  const next = new Set(online);
+  if (event.type === "presence:join") next.add(event.payload.userId);
+  else next.delete(event.payload.userId);
+  return next;
 }
 
 /** One connection to the workspace's room, for everything below it. */
@@ -61,56 +72,42 @@ export function RealtimeProvider({
   const [status, setStatus] = useState<RealtimeStatus>(
     HOST ? "connecting" : "disabled",
   );
+  const [onlineUsers, setOnlineUsers] = useState<OnlineUsers>(null);
   const handlers = useRef(new Map<string, Set<RealtimeHandler>>());
 
   useEffect(() => {
-    if (!HOST) return;
-    let isStopped = false;
-
-    /** Closes for good: no more reconnecting. */
-    function stop() {
-      isStopped = true;
-      socket.close();
+    if (!HOST) {
+      // Not an error: realtime is optional. Said out loud because nothing else
+      // shows why there is no connection.
+      if (process.env.NODE_ENV === "development") {
+        console.info(
+          "[realtime] off: NEXT_PUBLIC_REALTIME_HOST is not set. After adding it to .env.local, restart next dev.",
+        );
+      }
+      return;
     }
 
-    const socket = new PartySocket({
+    return connectRealtime({
       host: HOST,
-      party: "workspace-room",
-      room: workspaceId,
-      maxReconnectionDelay: 30_000,
-      // Runs before every connection attempt: tokens live for minutes only. If
-      // it throws, the socket tries again later.
-      query: async () => {
-        if (isStopped) return {};
-        try {
-          const result = await client.realtime.token();
-          // Null: off on the server. Another room: the session has switched
-          // workspaces in another tab, so this page's can't be joined.
-          if (result?.room === workspaceId) return { token: result.token };
-        } catch (error) {
-          if (!isRefused(error)) throw error;
+      workspaceId,
+      onStatus: (next) => {
+        setStatus(next);
+        // Unknown until the next connection's snapshot.
+        if (next !== "connected") setOnlineUsers(null);
+      },
+      onMessage: (data) => {
+        const event = parseEvent(data);
+        if (!event) return;
+        const presence = presenceEventSchema.safeParse(event).data;
+        if (presence) {
+          setOnlineUsers((online) => applyPresence(online, presence));
         }
-        if (!isStopped) {
-          stop();
-          setStatus("disabled");
+        // A copy: handlers may unsubscribe while running.
+        for (const handler of [...(handlers.current.get(event.type) ?? [])]) {
+          handler(event.payload);
         }
-        return {};
       },
     });
-
-    socket.addEventListener("open", () => setStatus("connected"));
-    // The socket reconnects by itself, unless it was stopped.
-    socket.addEventListener("close", () => setStatus("connecting"));
-    socket.addEventListener("message", ({ data }) => {
-      const event = parseEvent(data);
-      if (!event) return;
-      // A copy: handlers may unsubscribe while running.
-      for (const handler of [...(handlers.current.get(event.type) ?? [])]) {
-        handler(event.payload);
-      }
-    });
-
-    return stop;
   }, [workspaceId]);
 
   const subscribe = useCallback((type: string, handler: RealtimeHandler) => {
@@ -126,7 +123,9 @@ export function RealtimeProvider({
 
   return (
     <RealtimeContext.Provider value={value}>
-      {children}
+      <OnlineUsersContext.Provider value={onlineUsers}>
+        {children}
+      </OnlineUsersContext.Provider>
     </RealtimeContext.Provider>
   );
 }
@@ -137,6 +136,11 @@ export function useRealtime() {
     throw new Error("useRealtime must be used inside RealtimeProvider");
   }
   return realtime;
+}
+
+/** Who is online in the workspace, or null while that isn't known. */
+export function useOnlineUsers() {
+  return useContext(OnlineUsersContext);
 }
 
 /** Shows the connection status during development only. */

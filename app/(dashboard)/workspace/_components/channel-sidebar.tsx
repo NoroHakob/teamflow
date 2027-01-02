@@ -10,7 +10,12 @@ import type { ChannelList, Member, MemberList } from "@/lib/schemas/dto";
 import { orpc } from "@/lib/orpc";
 import { channelPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Avatar,
+  AvatarBadge,
+  AvatarFallback,
+  AvatarImage,
+} from "@/components/ui/avatar";
 import {
   Collapsible,
   CollapsibleContent,
@@ -19,15 +24,27 @@ import {
 
 import { CreateChannelDialog } from "./create-channel-dialog";
 import { InviteMemberDialog } from "./invite-member-dialog";
-import { RealtimeStatusDot } from "./realtime-provider";
+import { RealtimeStatusDot, useOnlineUsers } from "./realtime-provider";
 import { initialsFor } from "./user-nav";
+
+/** Online members first; both groups by name. */
+function sortByPresence(members: Member[], online: ReadonlySet<string>) {
+  return [...members].sort(
+    (a, b) =>
+      Number(online.has(b.id)) - Number(online.has(a.id)) ||
+      a.name.localeCompare(b.name),
+  );
+}
 
 function SidebarSection({
   label,
+  detail,
   action,
   children,
 }: {
   label: string;
+  /** Small text after the label. */
+  detail?: string;
   /** Sits next to the trigger, not inside it: buttons can't be nested. */
   action?: ReactNode;
   children: ReactNode;
@@ -41,6 +58,9 @@ function SidebarSection({
             className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
           />
           <span className="truncate">{label}</span>
+          {detail && (
+            <span className="ml-1 shrink-0 font-normal">{detail}</span>
+          )}
         </CollapsibleTrigger>
         {action}
       </div>
@@ -51,7 +71,14 @@ function SidebarSection({
   );
 }
 
-function MemberItem({ member }: { member: Member }) {
+function MemberItem({
+  member,
+  isOnline,
+}: {
+  member: Member;
+  /** Undefined while presence isn't known: shows nothing. */
+  isOnline?: boolean;
+}) {
   return (
     <li className="flex items-center gap-2 px-2 py-1">
       <Avatar className="rounded-lg after:rounded-lg">
@@ -64,6 +91,14 @@ function MemberItem({ member }: { member: Member }) {
         >
           {initialsFor(member.name)}
         </AvatarFallback>
+        {isOnline && (
+          <AvatarBadge
+            role="img"
+            aria-label="Online"
+            className="-right-0.5 -bottom-0.5 bg-green-500 ring-sidebar"
+          />
+        )}
+        {isOnline === false && <span className="sr-only">Offline</span>}
       </Avatar>
       <div className="grid min-w-0 flex-1 leading-tight">
         <span className="truncate text-sm font-medium">{member.name}</span>
@@ -117,6 +152,14 @@ export function ChannelSidebar({
       ? membersQuery.data.members
       : initialMembers?.members;
 
+  // Null while realtime is off or disconnected: then the list stays as it is.
+  const online = useOnlineUsers();
+  const onlineCount = online
+    ? members?.filter(({ id }) => online.has(id)).length
+    : undefined;
+  const sortedMembers =
+    members && online ? sortByPresence(members, online) : members;
+
   // Undefined outside a channel route (e.g. while redirecting to the first one).
   const { channelId } = useParams<{ channelId?: string }>();
 
@@ -160,10 +203,20 @@ export function ChannelSidebar({
           })}
         </SidebarSection>
 
-        <SidebarSection label="Members" action={<InviteMemberDialog />}>
-          {members ? (
-            members.map((member) => (
-              <MemberItem key={member.id} member={member} />
+        <SidebarSection
+          label="Members"
+          detail={
+            onlineCount === undefined ? undefined : `${onlineCount} online`
+          }
+          action={<InviteMemberDialog />}
+        >
+          {sortedMembers ? (
+            sortedMembers.map((member) => (
+              <MemberItem
+                key={member.id}
+                member={member}
+                isOnline={online?.has(member.id)}
+              />
             ))
           ) : (
             <li className="px-2 py-1 text-sm text-muted-foreground">
